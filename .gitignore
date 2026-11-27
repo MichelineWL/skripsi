@@ -59,3 +59,7 @@ evaluation/*
 !evaluation/README.md
 !evaluation/fkd_cases.json
 !evaluation/run_answer_eval.py
+!evaluation/seed_uat_fkd.py
+
+# Database, indeks, dan berkas UAT (dibangkitkan oleh seed_uat_fkd.py)
+uat/

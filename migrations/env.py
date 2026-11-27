@@ -19,6 +19,11 @@ from app.models import *
 # access to the values within the .ini file in use.
 config = context.config
 
+# DATABASE_URL (mis. database UAT terpisah) menimpa sqlalchemy.url di alembic.ini.
+import os as _os
+if _os.environ.get("DATABASE_URL"):
+    config.set_main_option("sqlalchemy.url", _os.environ["DATABASE_URL"])
+
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:

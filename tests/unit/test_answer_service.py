@@ -193,4 +193,51 @@ def test_gemini_failure_is_business_error():
 
     client = type("C", (), {"models": Models()})()
     with pytest.raises(BusinessRuleError):
-        GeminiAnswerGenerator(client=client, model="m").generate("p")
+        GeminiAnswerGenerator(client=client, model="m", sleep=lambda s: None).generate("p")
+
+
+def flaky_client(errors, text='{"status": "answered"}'):
+    class Models:
+        calls = 0
+
+        def generate_content(self, **kwargs):
+            Models.calls += 1
+            if errors:
+                raise errors.pop(0)
+            return type("R", (), {"text": text})()
+
+    return type("C", (), {"models": Models()})(), Models
+
+
+class FakeApiError(Exception):
+    def __init__(self, code):
+        super().__init__(f"{code} error")
+        self.code = code
+
+
+def test_gemini_retries_busy_model_then_succeeds():
+    client, models = flaky_client([FakeApiError(503), FakeApiError(429)])
+    slept = []
+    gen = GeminiAnswerGenerator(client=client, model="m", sleep=slept.append)
+
+    assert gen.generate("p") == '{"status": "answered"}'
+    assert models.calls == 3
+    assert slept == [2, 4]
+
+
+def test_gemini_gives_up_after_max_attempts_with_clear_message():
+    client, models = flaky_client([FakeApiError(503)] * 10)
+    gen = GeminiAnswerGenerator(client=client, model="m", sleep=lambda s: None)
+
+    with pytest.raises(BusinessRuleError, match="sibuk"):
+        gen.generate("p")
+    assert models.calls == gen.max_attempts
+
+
+def test_gemini_does_not_retry_not_found():
+    client, models = flaky_client([FakeApiError(404)])
+    gen = GeminiAnswerGenerator(client=client, model="m", sleep=lambda s: None)
+
+    with pytest.raises(BusinessRuleError, match="Gagal menghubungi"):
+        gen.generate("p")
+    assert models.calls == 1

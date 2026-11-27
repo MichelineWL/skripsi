@@ -8,16 +8,20 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = True
 
+    # Database. Default tetap dca.db; UAT memakai file terpisah lewat
+    # variabel lingkungan DATABASE_URL.
+    database_url: str = "sqlite:///./dca.db"
+
     # Gemini
     gemini_api_key: str = ""
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_http_client: str = "httpx"
-    # Model untuk menyusun jawaban chat. Belum final: perlu dikonfirmasi
-    # (lihat Rencana UAT, "Pertanyaan yang perlu dijawab").
-    gemini_answer_model: str = "gemini-2.5-flash"
+    # Model untuk menyusun jawaban chat (Gemini, disetujui 2026-11-27).
+    gemini_answer_model: str = "gemini-3.8-flash"
 
     # Jawaban chat
     answer_retrieval_limit: int = 6
+    answer_retry_max_attempts: int = 4
     # Log JSONL setiap tanya-jawab untuk evaluasi teknis. Kosongkan
     # untuk mematikan.
     answer_log_path: str = "storage/answer_logs.jsonl"

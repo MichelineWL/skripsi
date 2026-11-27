@@ -9,6 +9,7 @@ menyatakan bukti tidak cukup.
 import json
 import logging
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -114,8 +115,21 @@ def parse_model_output(text: str) -> dict:
     return data
 
 
+def _status_code(exc: Exception):
+    for attr in ("code", "status_code", "status"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int):
+            return value
+    match = re.search(r"\b(429|500|502|503|504)\b", str(exc))
+    return int(match.group(1)) if match else None
+
+
+# Gangguan sementara di sisi model (kuota per menit, server sibuk).
+RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
 class GeminiAnswerGenerator:
-    def __init__(self, client=None, model: str | None = None):
+    def __init__(self, client=None, model: str | None = None, sleep=time.sleep):
         if client is None:
             if not settings.gemini_api_key:
                 raise BusinessRuleError("Gemini API key is not configured.")
@@ -125,21 +139,38 @@ class GeminiAnswerGenerator:
 
         self.client = client
         self.model = model or settings.gemini_answer_model
+        self.max_attempts = max(1, settings.answer_retry_max_attempts)
+        self._sleep = sleep
 
     def generate(self, prompt: str) -> str:
-        try:
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-                config={
-                    "system_instruction": SYSTEM_INSTRUCTION,
-                    "temperature": 0,
-                    "response_mime_type": "application/json",
-                },
-            )
-        except Exception as exc:
-            logger.exception("Gemini answer request failed. Model: %s", self.model)
-            raise BusinessRuleError("Gagal menghubungi model AI.") from exc
+        for attempt in range(1, self.max_attempts + 1):
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=prompt,
+                    config={
+                        "system_instruction": SYSTEM_INSTRUCTION,
+                        "temperature": 0,
+                        "response_mime_type": "application/json",
+                    },
+                )
+                break
+            except Exception as exc:
+                status = _status_code(exc)
+                if status in RETRYABLE_STATUS and attempt < self.max_attempts:
+                    delay = min(2 ** attempt, 20)
+                    logger.warning(
+                        "Gemini answer request returned %s; retrying in %ss (attempt %d/%d).",
+                        status, delay, attempt, self.max_attempts,
+                    )
+                    self._sleep(delay)
+                    continue
+                logger.exception("Gemini answer request failed. Model: %s", self.model)
+                if status in RETRYABLE_STATUS:
+                    raise BusinessRuleError(
+                        "Model AI sedang sibuk atau kuota per menit habis. Coba lagi sebentar lagi."
+                    ) from exc
+                raise BusinessRuleError("Gagal menghubungi model AI.") from exc
 
         return getattr(response, "text", "") or ""
 
