@@ -19,6 +19,8 @@
     // Konten hasil unggahan terakhir (untuk tombol "Review teks ini").
     lastUploadedContentId: null,
     review: { detail: null, baseline: "", busy: false },
+    checklist: null,
+    pendingExclusion: null,
   };
 
   // ---------- API ----------
@@ -160,6 +162,7 @@
     closeReview(true);
     refreshReviewCount();
     if (!$("view-review").hidden) loadReviewQueue();
+    if (!$("view-checklist").hidden) loadChecklist();
   }
 
   // Divisi bergantung pada periode; program pada periode dan divisi.
@@ -186,6 +189,7 @@
     clearResults();
     if (!$("view-catalog").hidden) loadCatalog();
     if (!$("view-upload").hidden) updateUploadContext();
+    if (!$("view-checklist").hidden) loadChecklist();
   }
 
   // ---------- pencarian ----------
@@ -784,10 +788,267 @@
     }
   }
 
+  // ---------- checklist ----------
+
+  const CHECKLIST_LABELS = {
+    found: ["ditemukan", "ok"],
+    needs_review: ["perlu review", "warn"],
+    missing: ["belum ditemukan", "error"],
+    excluded: ["tidak berlaku", "muted"],
+  };
+
+  function checklistBadge(value) {
+    const [label, kind] = CHECKLIST_LABELS[value] || [value, "muted"];
+    return `<span class="badge badge-${kind}">${F.escapeHtml(label)}</span>`;
+  }
+
+  function checklistDocs(docs) {
+    if (!docs.length) return "";
+    return `<ul class="cell-docs">${docs
+      .map((doc) => {
+        const state = !doc.has_file
+          ? "belum ada berkas"
+          : !doc.approved ? "belum disetujui" : doc.indexed ? "di pencarian" : "disetujui, belum di pencarian";
+        return `<li>${F.escapeHtml(doc.title)} <small class="chip-muted">(${state})</small></li>`;
+      })
+      .join("")}</ul>`;
+  }
+
+  function checklistCell(program, item) {
+    const key = `data-program="${program.program_id}" data-type="${F.escapeHtml(item.document_type)}"`;
+    const actions = [];
+    let note = "";
+
+    if (item.status === "missing") {
+      actions.push(`<button type="button" class="secondary" data-action="upload" ${key}>Unggah</button>`);
+      actions.push(`<button type="button" class="linklike" data-action="exclude" ${key}>Tidak berlaku…</button>`);
+    }
+    if (item.status === "needs_review") {
+      if (item.documents.some((doc) => doc.has_file)) {
+        actions.push(`<button type="button" class="secondary" data-action="review">Buka review</button>`);
+      } else {
+        actions.push(`<button type="button" class="secondary" data-action="upload-version" data-document="${item.documents[0].document_id}">Unggah berkas</button>`);
+      }
+    }
+    if (item.exclusion) {
+      note = `<p class="cell-note">Tidak berlaku: “${F.escapeHtml(item.exclusion.reason)}” — ${F.escapeHtml(item.exclusion.excluded_by)},
+        ${F.escapeHtml(formatDateTime(item.exclusion.created_at))}</p>`;
+      actions.push(`<button type="button" class="linklike" data-action="unexclude" data-exclusion="${item.exclusion.id}">Batalkan tanda tidak berlaku</button>`);
+    }
+
+    return `<td>${checklistBadge(item.status)}${checklistDocs(item.documents)}${note}
+      ${actions.length ? `<div class="cell-actions">${actions.join("")}</div>` : ""}</td>`;
+  }
+
+  function programOptions(programs) {
+    return programs
+      .map((p) => `<option value="${p.program_id}">${F.escapeHtml(p.program_name)} · ${F.escapeHtml(p.period_name)} · ${F.escapeHtml(p.division_name)}</option>`)
+      .join("");
+  }
+
+  async function loadChecklist() {
+    if (!state.organizationId) return;
+    status($("checklist-status"), "Memuat checklist…", "info");
+
+    try {
+      const data = await api(`/checklist/${query({ organization_id: state.organizationId, ...context() })}`);
+      state.checklist = data;
+
+      $("checklist-head").innerHTML = `<tr><th scope="col">Program</th>${data.required_types
+        .map((t) => `<th scope="col">${F.escapeHtml(t.label)}</th>`)
+        .join("")}</tr>`;
+
+      if (!data.programs.length) {
+        $("checklist-body").innerHTML = "";
+        status($("checklist-status"), "Belum ada program dalam konteks ini. Program dibuat lewat API (/docs → Programs).", "warn");
+      } else {
+        const s = data.summary;
+        const total = Object.values(s).reduce((a, b) => a + b, 0);
+        status(
+          $("checklist-status"),
+          `${data.programs.length} program · ${total} dokumen wajib: ` +
+            `${s.found} ditemukan, ${s.needs_review} perlu review, ${s.missing} belum ditemukan, ${s.excluded} tidak berlaku.`,
+          s.missing || s.needs_review ? "warn" : ""
+        );
+        $("checklist-body").innerHTML = data.programs
+          .map(
+            (program) => `
+            <tr>
+              <th scope="row">${F.escapeHtml(program.program_name)}
+                <div class="meta"><span class="chip">${F.escapeHtml(program.period_name)}</span>
+                <span class="chip">${F.escapeHtml(program.division_name)}</span>
+                <span class="chip chip-muted">#${program.program_id}</span></div>
+              </th>
+              ${program.items.map((item) => checklistCell(program, item)).join("")}
+            </tr>`
+          )
+          .join("");
+      }
+
+      const unlabeled = data.unlabeled_documents;
+      $("unlabeled-panel").hidden = !unlabeled.length;
+      $("unlabeled-list").innerHTML = unlabeled
+        .map(
+          (doc) => `
+          <li>
+            <span>${F.escapeHtml(doc.title)} <span class="chip chip-muted">${F.escapeHtml(doc.document_type)}</span></span>
+            ${data.programs.length
+              ? `<span class="label-form">
+                  <select aria-label="Program untuk ${F.escapeHtml(doc.title)}" data-label-select="${doc.document_id}">${programOptions(data.programs)}</select>
+                  <button type="button" class="secondary" data-action="label" data-document="${doc.document_id}">Beri label</button>
+                </span>`
+              : ""}
+          </li>`
+        )
+        .join("");
+    } catch (error) {
+      status($("checklist-status"), F.escapeHtml(error.message), "error");
+    }
+  }
+
+  function findProgram(programId) {
+    return state.checklist && state.checklist.programs.find((p) => p.program_id === programId);
+  }
+
+  function setContext(program) {
+    $("period-select").value = String(program.period_id);
+    refreshDependentSelects();
+    $("division-select").value = String(program.division_id);
+    refreshDependentSelects();
+    $("program-select").value = String(program.program_id);
+    state.catalogLoadedFor = null;
+    clearResults();
+  }
+
+  function prefillUpload(programId, documentType) {
+    const program = findProgram(programId);
+    if (!program) return;
+    setContext(program);
+    document.querySelector('input[name="upload-mode"][value="new"]').checked = true;
+    $("doc-type").value = documentType;
+    showTab("upload");
+    $("doc-title").focus();
+  }
+
+  function openExclusion(programId, documentType) {
+    const program = findProgram(programId);
+    if (!program) return;
+    const type = state.checklist.required_types.find((t) => t.document_type === documentType);
+    state.pendingExclusion = { programId, documentType };
+    $("exclusion-context").textContent = `${type ? type.label : documentType} untuk program ${program.program_name} (${program.period_name}).`;
+    $("exclusion-reason").value = "";
+    $("exclusion-by").value = reviewerName() || recall("dca.reviewer") || "";
+    status($("exclusion-status"), "");
+    $("exclusion-dialog").showModal();
+    $("exclusion-reason").focus();
+  }
+
+  async function saveExclusion(event) {
+    event.preventDefault();
+    const pending = state.pendingExclusion;
+    if (!pending) return;
+    const reason = $("exclusion-reason").value.trim();
+    const by = $("exclusion-by").value.trim();
+    if (!reason || !by) {
+      status($("exclusion-status"), "Alasan dan nama pencatat wajib diisi.", "warn");
+      return;
+    }
+
+    $("exclusion-save").disabled = true;
+    try {
+      await api("/checklist/exclusions", {
+        method: "POST",
+        body: JSON.stringify({
+          organization_id: state.organizationId,
+          program_id: pending.programId,
+          document_type: pending.documentType,
+          reason,
+          excluded_by: by,
+        }),
+      });
+      remember("dca.reviewer", by);
+      if (!reviewerName()) $("reviewer-name").value = by;
+      state.pendingExclusion = null;
+      $("exclusion-dialog").close();
+      loadChecklist();
+    } catch (error) {
+      status($("exclusion-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      $("exclusion-save").disabled = false;
+    }
+  }
+
+  async function removeExclusion(exclusionId) {
+    if (!window.confirm("Batalkan tanda “tidak berlaku”? Status akan kembali menjadi belum ditemukan.")) return;
+    try {
+      await api(`/checklist/exclusions/${exclusionId}${query({ organization_id: state.organizationId })}`, { method: "DELETE" });
+      loadChecklist();
+    } catch (error) {
+      status($("checklist-status"), F.escapeHtml(error.message), "error");
+    }
+  }
+
+  async function labelDocument(documentId) {
+    const select = document.querySelector(`[data-label-select="${documentId}"]`);
+    const program = findProgram(Number(select.value));
+    if (!program) return;
+
+    try {
+      const doc = await api(`/documents/${documentId}`);
+      await api(`/documents/${documentId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          title: doc.title,
+          document_type: doc.document_type,
+          period_id: program.period_id,
+          division_id: program.division_id,
+          program_id: program.program_id,
+        }),
+      });
+      state.catalogLoadedFor = null;
+      loadChecklist();
+    } catch (error) {
+      status($("checklist-status"), F.escapeHtml(error.message), "error");
+    }
+  }
+
+  function onChecklistClick(event) {
+    const button = event.target.closest("[data-action]");
+    if (!button) return;
+    const programId = Number(button.dataset.program);
+    const type = button.dataset.type;
+
+    switch (button.dataset.action) {
+      case "upload":
+        prefillUpload(programId, type);
+        break;
+      case "exclude":
+        openExclusion(programId, type);
+        break;
+      case "unexclude":
+        removeExclusion(Number(button.dataset.exclusion));
+        break;
+      case "upload-version":
+        document.querySelector('input[name="upload-mode"][value="existing"]').checked = true;
+        showTab("upload");
+        loadUploadView().then(() => {
+          $("existing-doc-select").value = button.dataset.document;
+        });
+        break;
+      case "review":
+        $("review-filter").value = "needs_review";
+        showTab("review");
+        break;
+      case "label":
+        labelDocument(Number(button.dataset.document));
+        break;
+    }
+  }
+
   // ---------- navigasi ----------
 
   function showTab(name) {
-    ["search", "catalog", "upload", "review"].forEach((tab) => {
+    ["search", "catalog", "checklist", "upload", "review"].forEach((tab) => {
       const active = tab === name;
       $(`tab-${tab}`).setAttribute("aria-selected", String(active));
       $(`view-${tab}`).hidden = !active;
@@ -796,6 +1057,7 @@
     if (name === "catalog") loadCatalog();
     if (name === "upload") wrap(loadUploadView)();
     if (name === "review") loadReviewQueue();
+    if (name === "checklist") loadChecklist();
   }
 
   function wrap(fn) {
@@ -818,6 +1080,10 @@
     });
 
     $("tab-review").addEventListener("click", () => showTab("review"));
+    $("tab-checklist").addEventListener("click", () => showTab("checklist"));
+    $("view-checklist").addEventListener("click", onChecklistClick);
+    $("exclusion-form").addEventListener("submit", saveExclusion);
+    $("exclusion-cancel").addEventListener("click", () => $("exclusion-dialog").close());
     $("review-filter").addEventListener("change", loadReviewQueue);
     $("review-body").addEventListener("click", (event) => {
       const button = event.target.closest("[data-review-id]");

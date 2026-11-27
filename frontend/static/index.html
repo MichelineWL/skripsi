@@ -24,6 +24,7 @@
   <nav class="tabs" role="tablist" aria-label="Halaman">
     <button class="tab" role="tab" id="tab-search" aria-controls="view-search" aria-selected="true">Cari bukti</button>
     <button class="tab" role="tab" id="tab-catalog" aria-controls="view-catalog" aria-selected="false">Katalog dokumen</button>
+    <button class="tab" role="tab" id="tab-checklist" aria-controls="view-checklist" aria-selected="false">Checklist</button>
     <button class="tab" role="tab" id="tab-upload" aria-controls="view-upload" aria-selected="false">Unggah dokumen</button>
     <button class="tab" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false">
       Review ekstraksi <span id="review-count" class="count" hidden></span>
@@ -97,6 +98,45 @@
         </table>
       </div>
     </section>
+
+    <section id="view-checklist" role="tabpanel" aria-labelledby="tab-checklist" hidden>
+      <p class="disclaimer">Setiap program diharapkan memiliki dokumen wajib di bawah ini. <strong>“Belum ditemukan”</strong>
+        berarti dokumen belum ada di sistem (belum diunggah atau belum diberi label program), <em>bukan</em> berarti dokumen
+        itu tidak pernah dibuat. Dokumen dihitung <strong>ditemukan</strong> setelah teksnya disetujui di Review ekstraksi.</p>
+      <div id="checklist-status" aria-live="polite"></div>
+      <div class="table-wrap">
+        <table class="catalog checklist">
+          <thead id="checklist-head"></thead>
+          <tbody id="checklist-body"></tbody>
+        </table>
+      </div>
+
+      <section id="unlabeled-panel" class="panel unlabeled" hidden aria-labelledby="unlabeled-title">
+        <h2 id="unlabeled-title" class="panel-title">Dokumen wajib yang belum diberi label program</h2>
+        <p class="hint">Dokumen ini mungkin milik salah satu program di atas. Beri label agar terhitung di checklist dan
+          muncul saat pencarian difilter per program.</p>
+        <ul id="unlabeled-list" class="unlabeled-list"></ul>
+      </section>
+    </section>
+
+    <dialog id="exclusion-dialog" aria-labelledby="exclusion-title">
+      <form id="exclusion-form" method="dialog">
+        <h2 id="exclusion-title" class="panel-title">Tandai tidak berlaku</h2>
+        <p id="exclusion-context" class="hint"></p>
+        <label>Alasan
+          <textarea id="exclusion-reason" rows="3" maxlength="2000" required
+            placeholder="Contoh: program internal kecil, tidak memerlukan proposal"></textarea>
+        </label>
+        <label>Dicatat oleh
+          <input type="text" id="exclusion-by" maxlength="100" required>
+        </label>
+        <div id="exclusion-status" aria-live="polite"></div>
+        <div class="search-options">
+          <button type="button" id="exclusion-cancel" class="secondary">Batal</button>
+          <button type="submit" id="exclusion-save" class="primary">Simpan</button>
+        </div>
+      </form>
+    </dialog>
 
     <section id="view-upload" role="tabpanel" aria-labelledby="tab-upload" hidden>
       <form id="upload-form" class="panel upload-panel">

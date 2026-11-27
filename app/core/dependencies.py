@@ -12,6 +12,7 @@ from app.services.document_service import DocumentService
 from app.services.document_version_service import DocumentVersionService
 from app.services.extraction_service import ExtractionService
 from app.services.ingestion_service import IngestionService
+from app.services.checklist_service import ChecklistService
 from app.services.retrieval_service import RetrievalService
 from app.services.review_service import ReviewService
 from app.services.upload_service import UploadService
@@ -86,3 +87,9 @@ def get_review_service(
         yield service
     finally:
         service.close()
+
+
+def get_checklist_service(
+    db: Annotated[Session, Depends(get_db)],
+) -> ChecklistService:
+    return ChecklistService(db)

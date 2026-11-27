@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     source_storage_path: str = "storage/sources"
     max_upload_size_mb: int = 25
 
+    # Jenis dokumen wajib per program (checklist, FR08). Dicocokkan
+    # dengan document_type tanpa membedakan huruf besar/kecil.
+    checklist_required_types: list[str] = ["proposal", "sop"]
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

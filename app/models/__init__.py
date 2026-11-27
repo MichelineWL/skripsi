@@ -8,6 +8,7 @@ from app.models.document_version import DocumentVersion
 from app.models.extracted_content import ExtractedContent
 from app.models.chunk import Chunk
 from app.models.extraction_review import ExtractionReview
+from app.models.checklist_exclusion import ChecklistExclusion
 from app.models.knowledge_interview import KnowledgeInterview
 from app.models.follow_up_question import FollowUpQuestion
 from app.models.knowledge_answer import KnowledgeAnswer
@@ -26,6 +27,7 @@ __all__ = [
     "ExtractedContent",
     "Chunk",
     "ExtractionReview",
+    "ChecklistExclusion",
     "KnowledgeInterview",
     "FollowUpQuestion",
     "KnowledgeAnswer",

@@ -245,6 +245,22 @@ button.linklike {
 }
 button.secondary:disabled, button.danger:disabled { opacity: 0.6; cursor: progress; }
 
+.checklist td { min-width: 200px; }
+.cell-docs { margin: 6px 0 0; padding: 0; list-style: none; font-size: 0.82rem; }
+.cell-docs li { margin-bottom: 2px; overflow-wrap: anywhere; }
+.cell-note { margin: 6px 0 0; font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
+.cell-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cell-actions button { padding: 4px 10px; font-size: 0.8rem; }
+.unlabeled { margin-top: 16px; }
+.unlabeled-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.unlabeled-list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.unlabeled-list .label-form { display: flex; gap: 6px; align-items: center; }
+.unlabeled-list select { width: auto; min-width: 200px; }
+dialog { border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; width: min(480px, 92vw); color: var(--text); }
+dialog::backdrop { background: rgb(20 28 40 / 0.35); }
+dialog label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+
 @media (max-width: 640px) {
   .topbar, .tabs { padding-left: 16px; padding-right: 16px; }
   main { padding: 16px; }
