@@ -1,18 +1,26 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from app.api.schemas.document_versions import (
     DocumentVersionCreate,
     DocumentVersionStatusUpdate,
     DocumentVersionResponse,
+    DocumentVersionUploadResponse,
 )
-from app.core.dependencies import get_document_version_service
+from app.core.dependencies import (
+    get_document_version_service,
+    get_extraction_service,
+    get_upload_service,
+)
 from app.core.exceptions import (
     BusinessRuleError,
+    DuplicateResourceError,
     ResourceNotFoundError,
 )
 from app.services.document_version_service import DocumentVersionService
+from app.services.extraction_service import ExtractionService
+from app.services.upload_service import UploadRejectedError, UploadService
 
 
 router = APIRouter(
@@ -53,6 +61,60 @@ def create_document_version(
             status_code=400,
             detail=str(exc),
         ) from exc
+
+
+@router.post(
+    "/{document_id}/versions/upload",
+    response_model=DocumentVersionUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def upload_document_version(
+    document_id: int,
+    upload_service: Annotated[UploadService, Depends(get_upload_service)],
+    extraction_service: Annotated[
+        ExtractionService,
+        Depends(get_extraction_service),
+    ],
+    file: UploadFile = File(...),
+    extract: bool = True,
+):
+    try:
+        version = upload_service.store_new_version(
+            document_id=document_id,
+            filename=file.filename,
+            stream=file.file,
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DuplicateResourceError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UploadRejectedError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+        ) from exc
+
+    response = {"version": version}
+
+    if not extract:
+        return response
+
+    # Kegagalan ekstraksi tidak membatalkan unggahan: versi tetap
+    # tersimpan dengan status "failed" dan alasannya dilaporkan.
+    try:
+        extracted = extraction_service.extract(version.id)
+    except BusinessRuleError as exc:
+        response["extraction_error"] = str(exc)
+    else:
+        response["extracted_content_id"] = extracted.id
+        response["extraction_method"] = extracted.extraction_method
+        response["extracted_characters"] = len(extracted.content)
+
+    response["version"] = extraction_service.document_version_repository.get_by_id(
+        version.id
+    )
+
+    return response
 
 
 @router.get(

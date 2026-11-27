@@ -15,6 +15,9 @@
     names: { period: new Map(), division: new Map(), program: new Map() },
     catalogLoadedFor: null,
     searching: false,
+    uploading: false,
+    // Hasil unggahan terakhir yang menunggu dimasukkan ke pencarian.
+    pendingIngest: null,
   };
 
   // ---------- API ----------
@@ -28,10 +31,11 @@
   }
 
   async function api(path, options = {}) {
-    const response = await fetch(path, {
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      ...options,
-    });
+    // FormData menentukan Content-Type (multipart) sendiri.
+    const headers = options.body instanceof FormData
+      ? { Accept: "application/json" }
+      : { "Content-Type": "application/json", Accept: "application/json" };
+    const response = await fetch(path, { headers, ...options });
     let body = null;
     try {
       body = await response.json();
@@ -151,6 +155,7 @@
     refreshDependentSelects();
 
     if (!$("view-catalog").hidden) loadCatalog();
+    if (!$("view-upload").hidden) loadUploadView();
   }
 
   // Divisi bergantung pada periode; program pada periode dan divisi.
@@ -176,6 +181,7 @@
     state.catalogLoadedFor = null;
     clearResults();
     if (!$("view-catalog").hidden) loadCatalog();
+    if (!$("view-upload").hidden) updateUploadContext();
   }
 
   // ---------- pencarian ----------
@@ -358,15 +364,187 @@
     }
   }
 
+  // ---------- unggah ----------
+
+  function uploadMode() {
+    return document.querySelector('input[name="upload-mode"]:checked').value;
+  }
+
+  function updateUploadContext() {
+    const summary = contextSummary(context());
+    $("upload-context-summary").textContent =
+      summary === "seluruh dokumen organisasi"
+        ? "belum ada label (dokumen tidak akan muncul saat pencarian difilter)."
+        : `${summary}.`;
+  }
+
+  function onUploadModeChange() {
+    const existing = uploadMode() === "existing";
+    $("new-doc-fields").hidden = existing;
+    $("existing-doc-fields").hidden = !existing;
+  }
+
+  async function loadUploadView() {
+    updateUploadContext();
+    onUploadModeChange();
+    if (!state.organizationId) return;
+
+    const documents = await api(`/documents/${query({ organization_id: state.organizationId })}`);
+    const select = $("existing-doc-select");
+    const current = select.value;
+    if (!documents.length) {
+      select.innerHTML = `<option value="">Belum ada dokumen</option>`;
+      return;
+    }
+    select.innerHTML = documents
+      .map((doc) => `<option value="${doc.id}">${F.escapeHtml(doc.title)} (${F.escapeHtml(doc.document_type)})</option>`)
+      .join("");
+    if (documents.some((doc) => String(doc.id) === current)) select.value = current;
+  }
+
+  function previewText(content) {
+    const limit = 4000;
+    const text = String(content || "").replace(/\f/g, "\n\n──────── bagian/halaman berikutnya ────────\n\n");
+    return text.length > limit
+      ? `${text.slice(0, limit)}\n\n… (${(text.length - limit).toLocaleString("id-ID")} karakter lagi tidak ditampilkan)`
+      : text;
+  }
+
+  function summaryRow(label, valueHtml) {
+    return `<dt>${F.escapeHtml(label)}</dt><dd>${valueHtml}</dd>`;
+  }
+
+  async function runUpload(event) {
+    event.preventDefault();
+    if (state.uploading || !state.organizationId) return;
+
+    const file = $("file-input").files[0];
+    if (!file) return;
+
+    let documentId = null;
+    let documentLabel = "";
+    let newDocument = null;
+
+    if (uploadMode() === "existing") {
+      documentId = Number($("existing-doc-select").value) || null;
+      if (!documentId) {
+        status($("upload-status"), "Pilih dokumen terlebih dahulu.", "warn");
+        return;
+      }
+      documentLabel = $("existing-doc-select").selectedOptions[0].textContent;
+    } else {
+      const title = $("doc-title").value.trim();
+      const type = $("doc-type").value.trim();
+      if (!title || !type) {
+        status($("upload-status"), "Judul dan jenis dokumen wajib diisi.", "warn");
+        return;
+      }
+      newDocument = { title, document_type: type };
+      documentLabel = title;
+    }
+
+    state.uploading = true;
+    state.pendingIngest = null;
+    $("upload-button").disabled = true;
+    $("upload-result").hidden = true;
+    status($("ingest-status"), "");
+    status($("upload-status"), "Mengunggah dan mengekstrak teks…", "info");
+
+    try {
+      if (newDocument) {
+        const doc = await api("/documents/", {
+          method: "POST",
+          body: JSON.stringify({ organization_id: state.organizationId, ...newDocument, ...context() }),
+        });
+        documentId = doc.id;
+      }
+
+      const form = new FormData();
+      form.append("file", file);
+
+      let result;
+      try {
+        result = await api(`/documents/${documentId}/versions/upload`, { method: "POST", body: form });
+      } catch (error) {
+        // Jangan tinggalkan dokumen tanpa versi jika berkasnya ditolak.
+        if (newDocument) await api(`/documents/${documentId}`, { method: "DELETE" }).catch(() => null);
+        throw error;
+      }
+
+      state.catalogLoadedFor = null;
+      const version = result.version;
+      const ok = !result.extraction_error;
+
+      $("upload-summary").innerHTML =
+        summaryRow("Dokumen", F.escapeHtml(documentLabel)) +
+        summaryRow("Versi", `v${version.version_number} ${statusBadge(version.processing_status)}`) +
+        summaryRow("Berkas", F.escapeHtml(file.name)) +
+        summaryRow("Hash SHA-256", `<code>${F.escapeHtml(version.file_hash)}</code>`) +
+        summaryRow(
+          "Ekstraksi",
+          ok
+            ? `${result.extracted_characters.toLocaleString("id-ID")} karakter · metode <code>${F.escapeHtml(result.extraction_method)}</code>`
+            : `<span class="badge badge-error">gagal</span> ${F.escapeHtml(result.extraction_error)}`
+        );
+
+      if (ok) {
+        const extracted = await api(
+          `/documents/${documentId}/versions/${version.id}/extracted-contents/${result.extracted_content_id}`
+        );
+        $("extract-preview").textContent = previewText(extracted.content);
+        state.pendingIngest = { documentId, versionId: version.id, extractedId: result.extracted_content_id };
+        status($("upload-status"), "Berkas tersimpan dan teks berhasil diekstrak. Periksa cuplikannya di bawah.", "");
+      } else {
+        status($("upload-status"), "Berkas tersimpan, tetapi teksnya tidak dapat diekstrak sehingga belum bisa dicari.", "warn");
+      }
+
+      $("extract-preview").hidden = !ok;
+      $("ingest-button").hidden = !ok;
+      $("ingest-button").disabled = false;
+      $("upload-result").hidden = false;
+      $("upload-form").reset();
+      loadUploadView().catch(() => null);
+    } catch (error) {
+      status($("upload-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      state.uploading = false;
+      $("upload-button").disabled = false;
+    }
+  }
+
+  async function runIngest() {
+    const pending = state.pendingIngest;
+    if (!pending) return;
+
+    $("ingest-button").disabled = true;
+    status($("ingest-status"), "Memotong teks dan membuat embedding… (dokumen panjang bisa memakan beberapa menit)", "info");
+
+    try {
+      const result = await api(
+        `/documents/${pending.documentId}/versions/${pending.versionId}/extracted-contents/${pending.extractedId}/ingest`,
+        { method: "POST" }
+      );
+      state.pendingIngest = null;
+      let message = `Selesai: ${result.chunk_count} potongan masuk ke indeks pencarian.`;
+      if (result.cleanup_warning) message += ` Catatan: ${F.escapeHtml(result.cleanup_warning)}`;
+      status($("ingest-status"), message, result.cleanup_warning ? "warn" : "");
+      $("ingest-button").hidden = true;
+    } catch (error) {
+      $("ingest-button").disabled = false;
+      status($("ingest-status"), `Gagal: ${F.escapeHtml(error.message)}`, "error");
+    }
+  }
+
   // ---------- navigasi ----------
 
   function showTab(name) {
-    ["search", "catalog"].forEach((tab) => {
+    ["search", "catalog", "upload"].forEach((tab) => {
       const active = tab === name;
       $(`tab-${tab}`).setAttribute("aria-selected", String(active));
       $(`view-${tab}`).hidden = !active;
     });
     if (name === "catalog") loadCatalog();
+    if (name === "upload") wrap(loadUploadView)();
   }
 
   function wrap(fn) {
@@ -377,6 +555,12 @@
   document.addEventListener("DOMContentLoaded", () => {
     $("tab-search").addEventListener("click", () => showTab("search"));
     $("tab-catalog").addEventListener("click", () => showTab("catalog"));
+    $("tab-upload").addEventListener("click", () => showTab("upload"));
+    document.querySelectorAll('input[name="upload-mode"]').forEach((radio) =>
+      radio.addEventListener("change", onUploadModeChange)
+    );
+    $("upload-form").addEventListener("submit", runUpload);
+    $("ingest-button").addEventListener("click", runIngest);
     $("org-select").addEventListener("change", wrap((e) => selectOrganization(Number(e.target.value))));
     ["period-select", "division-select", "program-select"].forEach((id) =>
       $(id).addEventListener("change", onContextChange)

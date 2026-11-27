@@ -24,6 +24,7 @@
   <nav class="tabs" role="tablist" aria-label="Halaman">
     <button class="tab" role="tab" id="tab-search" aria-controls="view-search" aria-selected="true">Cari bukti</button>
     <button class="tab" role="tab" id="tab-catalog" aria-controls="view-catalog" aria-selected="false">Katalog dokumen</button>
+    <button class="tab" role="tab" id="tab-upload" aria-controls="view-upload" aria-selected="false">Unggah dokumen</button>
   </nav>
 
   <main>
@@ -92,6 +93,61 @@
           <tbody id="catalog-body"></tbody>
         </table>
       </div>
+    </section>
+
+    <section id="view-upload" role="tabpanel" aria-labelledby="tab-upload" hidden>
+      <form id="upload-form" class="panel upload-panel">
+        <fieldset class="mode">
+          <legend class="panel-title">Unggah sebagai</legend>
+          <label class="check"><input type="radio" name="upload-mode" value="new" checked> Dokumen baru</label>
+          <label class="check"><input type="radio" name="upload-mode" value="existing"> Versi baru dari dokumen yang sudah ada</label>
+        </fieldset>
+
+        <div id="new-doc-fields" class="form-grid">
+          <label>Judul dokumen
+            <input type="text" id="doc-title" maxlength="255" placeholder="Contoh: SOP Finance COMPFEST 18">
+          </label>
+          <label>Jenis dokumen
+            <input type="text" id="doc-type" maxlength="100" list="doc-type-options" placeholder="Contoh: sop">
+            <datalist id="doc-type-options">
+              <option value="sop"></option><option value="proposal"></option><option value="guide"></option>
+              <option value="checklist"></option><option value="meeting_minutes"></option><option value="report"></option>
+              <option value="budget"></option><option value="lpj"></option>
+            </datalist>
+          </label>
+          <p class="hint full">Label konteks diambil dari panel <strong>Konteks</strong> di atas:
+            <span id="upload-context-summary"></span></p>
+        </div>
+
+        <div id="existing-doc-fields" class="form-grid" hidden>
+          <label class="full">Dokumen
+            <select id="existing-doc-select"></select>
+          </label>
+        </div>
+
+        <label class="file-field">Berkas
+          <input type="file" id="file-input" accept=".pdf,.txt,.docx,.xlsx" required>
+          <span class="hint">PDF, TXT, DOCX, atau XLSX. Berkas identik dengan versi sebelumnya akan ditolak.</span>
+        </label>
+
+        <div class="search-options">
+          <button type="submit" id="upload-button" class="primary">Unggah &amp; ekstrak teks</button>
+        </div>
+      </form>
+
+      <div id="upload-status" aria-live="polite"></div>
+
+      <section id="upload-result" class="panel" hidden>
+        <h2 class="panel-title">Periksa hasil ekstraksi</h2>
+        <p class="hint">Pastikan teks terbaca benar (bukan kosong atau karakter rusak) sebelum dimasukkan ke pencarian.
+          Dokumen hasil scan tanpa lapisan teks biasanya tidak dapat dibaca.</p>
+        <dl id="upload-summary" class="summary"></dl>
+        <pre id="extract-preview" class="preview"></pre>
+        <div class="search-options">
+          <button type="button" id="ingest-button" class="primary">Masukkan ke pencarian</button>
+        </div>
+        <div id="ingest-status" aria-live="polite"></div>
+      </section>
     </section>
   </main>
 

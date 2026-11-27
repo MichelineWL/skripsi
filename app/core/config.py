@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     qdrant_collection_name: str = "dca_chunks"
     qdrant_vector_size: int = 3072
 
+    # Unggahan sumber
+    source_storage_path: str = "storage/sources"
+    max_upload_size_mb: int = 25
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

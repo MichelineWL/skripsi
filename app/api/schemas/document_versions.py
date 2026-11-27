@@ -22,3 +22,10 @@ class DocumentVersionResponse(BaseModel):
     processing_status: str
 
     model_config = ConfigDict(from_attributes=True)
+
+class DocumentVersionUploadResponse(BaseModel):
+    version: DocumentVersionResponse
+    extracted_content_id: int | None = None
+    extraction_method: str | None = None
+    extracted_characters: int | None = None
+    extraction_error: str | None = None
