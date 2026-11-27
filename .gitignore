@@ -52,5 +52,10 @@ dist/
 # Temporary files
 tmp/
 temp/
-# Local retrieval evaluation data
-evaluation/
+# Local retrieval evaluation data (hasil run dan data lokal); script dan
+# daftar kasus evaluasi tetap dilacak.
+evaluation/*
+!evaluation/__init__.py
+!evaluation/README.md
+!evaluation/fkd_cases.json
+!evaluation/run_answer_eval.py
