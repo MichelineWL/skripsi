@@ -1,0 +1,22 @@
+from datetime import datetime
+
+from pydantic import BaseModel
+
+
+class LibraryVersion(BaseModel):
+    id: int
+    version_number: int
+    file_name: str
+    extension: str
+    size_bytes: int | None = None
+    uploaded_at: datetime
+
+
+class LibraryFile(BaseModel):
+    document_id: int
+    title: str
+    document_type: str
+    version_count: int
+    latest_version: LibraryVersion | None = None
+    # ready | not_indexed | needs_review | rejected | failed | no_file
+    status: str

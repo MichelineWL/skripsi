@@ -22,6 +22,7 @@
     review: { detail: null, baseline: "", busy: false },
     checklist: null,
     pendingExclusion: null,
+    files: [],
   };
 
   // ---------- API ----------
@@ -272,7 +273,27 @@
     $("question-input").value = "";
     autoGrow();
     addMessage("user", F.escapeHtml(text).replace(/\n/g, "<br>"));
-    const reply = addMessage("bot", `<span class="typing">Membaca dokumen…</span>`);
+    const reply = addMessage("bot", `
+      <div class="thinking">
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="thinking-text">Mencari bagian dokumen yang relevan…</span>
+        <span class="thinking-time"></span>
+      </div>`);
+    const started = Date.now();
+    const stages = [
+      [0, "Mencari bagian dokumen yang relevan…"],
+      [2500, "Membaca dokumen yang ditemukan…"],
+      [5000, "Menyusun jawaban dari sumber…"],
+      [15000, "Masih menyusun jawaban. Model AI sedang ramai, mohon tunggu…"],
+    ];
+    const ticker = setInterval(() => {
+      const elapsed = Date.now() - started;
+      const stage = stages.filter(([at]) => elapsed >= at).pop();
+      const text = reply.querySelector(".thinking-text");
+      if (text) text.textContent = stage[1];
+      const time = reply.querySelector(".thinking-time");
+      if (time) time.textContent = `${Math.floor(elapsed / 1000)} dtk`;
+    }, 500);
 
     try {
       const data = await api("/answers/", { method: "POST", body: JSON.stringify(payload) });
@@ -283,44 +304,67 @@
         <div class="answer-text">${F.escapeHtml(error.message)}</div>`;
       $("question-input").value = text;
     } finally {
+      clearInterval(ticker);
       state.asking = false;
       $("ask-button").disabled = false;
       $("question-input").focus();
     }
   }
 
-  // ---------- katalog ----------
+  // ---------- dokumen (daftar file) ----------
 
-  function statusBadge(value) {
-    const kinds = { completed: "ok", processing: "info", pending: "muted", failed: "error" };
-    return `<span class="badge badge-${kinds[value] || "muted"}">${F.escapeHtml(value || "—")}</span>`;
+  const FILE_STATUS = {
+    ready: ["Siap ditanya", "ok", "✓"],
+    not_indexed: ["Disetujui, belum diproses", "info", "•"],
+    needs_review: ["Menunggu pemeriksaan", "warn", "⏳"],
+    rejected: ["Ditolak", "error", "✕"],
+    failed: ["Gagal dibaca", "error", "!"],
+    no_file: ["Belum ada file", "muted", "–"],
+  };
+
+  const FILE_ICONS = {
+    pdf: ["PDF", "icon-pdf"], docx: ["W", "icon-docx"], xlsx: ["X", "icon-xlsx"], txt: ["TXT", "icon-txt"],
+  };
+
+  function fileIcon(extension) {
+    const [label, cls] = FILE_ICONS[extension] || ["?", "icon-other"];
+    return `<span class="file-icon ${cls}" aria-hidden="true">${label}</span>`;
   }
 
-  function fileName(path) {
-    return String(path || "").split(/[\\/]/).pop();
+  function formatSize(bytes) {
+    if (bytes === null || bytes === undefined) return "—";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
 
-  function renderVersions(versions) {
-    if (!versions.length) return `<span class="badge badge-muted">belum ada versi</span>`;
-    const sorted = [...versions].sort((a, b) => b.version_number - a.version_number);
-    const latest = sorted[0];
-    const rows = sorted
-      .map(
-        (v) => `<li>v${v.version_number} · ${F.escapeHtml(fileName(v.file_path))} ·
-          ${F.escapeHtml(new Date(v.uploaded_at).toLocaleDateString("id-ID"))} ${statusBadge(v.processing_status)}</li>`
-      )
-      .join("");
+  function formatDate(value) {
+    if (!value) return "—";
+    return new Date(value).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  function fileRow(file) {
+    const v = file.latest_version;
+    const [label, kind, mark] = FILE_STATUS[file.status] || [file.status, "muted", "•"];
+    const versions = file.version_count > 1 ? `<span class="file-versions">${file.version_count} versi</span>` : "";
+    const name = v
+      ? `<a class="file-name" href="/library/${file.document_id}/file" target="_blank" rel="noopener"
+           title="${F.escapeHtml(v.file_name)}">${F.escapeHtml(file.title)}</a>`
+      : `<span class="file-name">${F.escapeHtml(file.title)}</span>`;
     return `
-      <details class="versions">
-        <summary>v${latest.version_number} ${statusBadge(latest.processing_status)}
-          <small>(${versions.length} versi)</small></summary>
-        <ul>${rows}</ul>
-      </details>`;
-  }
-
-  function nameCell(kind, id) {
-    if (id === null || id === undefined) return `<span class="missing" title="Belum diberi label">—</span>`;
-    return F.escapeHtml(state.names[kind].get(id) || `#${id}`);
+      <tr>
+        <td><div class="file-cell">${fileIcon(v && v.extension)}<div>${name}${versions}</div></div></td>
+        <td class="col-date">${formatDate(v && v.uploaded_at)}</td>
+        <td class="col-size">${formatSize(v && v.size_bytes)}</td>
+        <td class="col-status"><span class="file-status status-${kind}" title="${F.escapeHtml(label)}">
+          <span aria-hidden="true">${mark}</span> ${F.escapeHtml(label)}</span></td>
+        <td class="col-actions">
+          <button type="button" class="icon-button" data-file-action="version" data-document="${file.document_id}"
+            title="Unggah versi baru" aria-label="Unggah versi baru ${F.escapeHtml(file.title)}">⬆</button>
+          ${v ? `<a class="icon-button" href="/library/${file.document_id}/file?download=true"
+            title="Unduh" aria-label="Unduh ${F.escapeHtml(file.title)}">⬇</a>` : ""}
+        </td>
+      </tr>`;
   }
 
   async function loadCatalog() {
@@ -328,47 +372,45 @@
     if (!state.organizationId || state.catalogLoadedFor === key) return;
     state.catalogLoadedFor = key;
 
-    const body = $("catalog-body");
-    body.innerHTML = "";
-    status($("catalog-status"), "Memuat dokumen…", "info");
-
     try {
-      const documents = await api(`/documents/${query({ organization_id: state.organizationId })}`);
-      const versions = await Promise.all(
-        documents.map((doc) => api(`/documents/${doc.id}/versions`).catch(() => []))
-      );
-      if (state.catalogLoadedFor !== key) return; // konteks berubah saat memuat
-
-      if (!documents.length) {
-        status($("catalog-status"), "Belum ada dokumen. Klik \"+ Unggah dokumen\" untuk menambahkan.", "warn");
-        return;
-      }
-
-      const unlabeled = documents.filter((d) => !d.period_id || !d.division_id || !d.program_id).length;
-      status(
-        $("catalog-status"),
-        `${documents.length} dokumen.` +
-          (unlabeled ? ` ${unlabeled} dokumen belum memiliki label konteks lengkap (ditandai “—”).` : ""),
-        unlabeled ? "warn" : ""
-      );
-
-      body.innerHTML = documents
-        .map(
-          (doc, i) => `
-          <tr>
-            <th scope="row">${F.escapeHtml(doc.title)}</th>
-            <td>${F.escapeHtml(doc.document_type)}</td>
-            <td>${nameCell("period", doc.period_id)}</td>
-            <td>${nameCell("division", doc.division_id)}</td>
-            <td>${nameCell("program", doc.program_id)}</td>
-            <td>${renderVersions(versions[i])}</td>
-          </tr>`
-        )
-        .join("");
+      const files = await api(`/library/${query({ organization_id: state.organizationId })}`);
+      if (state.catalogLoadedFor !== key) return;
+      state.files = files;
+      status($("files-status"), "");
+      $("files-body").innerHTML = files.map(fileRow).join("");
+      $("files-empty").hidden = files.length > 0;
+      document.querySelector(".files thead").hidden = files.length === 0;
     } catch (error) {
       state.catalogLoadedFor = null;
-      status($("catalog-status"), F.escapeHtml(error.message), "error");
+      status($("files-status"), F.escapeHtml(error.message), "error");
     }
+  }
+
+  function renderCompleteness(data) {
+    const box = $("completeness");
+    const items = data.programs.flatMap((program) => program.items);
+    const counted = items.filter((item) => item.status !== "excluded");
+    if (!counted.length) {
+      box.hidden = true;
+      return;
+    }
+    const found = counted.filter((item) => item.status === "found").length;
+    const missing = [...new Set(counted.filter((i) => i.status === "missing").map((i) => i.label.replace(/_/g, " ")))];
+    const pending = [...new Set(counted.filter((i) => i.status === "needs_review").map((i) => i.label.replace(/_/g, " ")))];
+    const percent = Math.round((found / counted.length) * 100);
+    box.innerHTML = `
+      <div class="completeness-head">
+        <strong>Kelengkapan dokumen</strong>
+        <span>${found} dari ${counted.length}</span>
+      </div>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${counted.length}" aria-valuenow="${found}">
+        <span style="width:${percent}%"></span>
+      </div>
+      ${missing.length ? `<p class="completeness-line">Belum ada: ${missing
+        .map((label) => `<span class="chip chip-missing">${F.escapeHtml(label)}</span>`).join(" ")}</p>` : ""}
+      ${pending.length ? `<p class="completeness-line">Menunggu pemeriksaan: ${pending
+        .map((label) => `<span class="chip">${F.escapeHtml(label)}</span>`).join(" ")}</p>` : ""}`;
+    box.hidden = false;
   }
 
   // ---------- unggah ----------
@@ -380,8 +422,8 @@
   function updateUploadContext() {
     const summary = contextSummary(context());
     $("upload-context-summary").textContent = summary === "semua dokumen"
-      ? "Dokumen akan disimpan tanpa label periode/divisi/program."
-      : `Dokumen akan diberi label: ${summary}.`;
+      ? "Tanpa label periode/divisi/program."
+      : `Label: ${summary}.`;
   }
 
   function onUploadModeChange() {
@@ -390,10 +432,27 @@
     $("existing-doc-fields").hidden = !existing;
   }
 
+  // Jika organisasi hanya punya satu program, dokumen baru otomatis
+  // diberi label program itu (agar terhitung di checklist).
+  function applyDefaultContext() {
+    if (state.programs.length !== 1 || selectedId($("program-select"))) return;
+    const only = state.programs[0];
+    $("period-select").value = String(only.period_id);
+    refreshDependentSelects();
+    $("division-select").value = String(only.division_id);
+    refreshDependentSelects();
+    $("program-select").value = String(only.id);
+  }
+
   async function loadUploadView() {
+    applyDefaultContext();
     updateUploadContext();
     onUploadModeChange();
     if (!state.organizationId) return;
+
+    const types = (state.checklist && state.checklist.required_types) || [];
+    $("doc-type-options").innerHTML = types
+      .map((t) => `<option value="${F.escapeHtml(t.document_type)}">${F.escapeHtml(t.label)}</option>`).join("");
 
     const documents = await api(`/documents/${query({ organization_id: state.organizationId })}`);
     const select = $("existing-doc-select");
@@ -403,21 +462,52 @@
       return;
     }
     select.innerHTML = documents
-      .map((doc) => `<option value="${doc.id}">${F.escapeHtml(doc.title)} (${F.escapeHtml(doc.document_type)})</option>`)
+      .map((doc) => `<option value="${doc.id}">${F.escapeHtml(doc.title)}</option>`)
       .join("");
     if (documents.some((doc) => String(doc.id) === current)) select.value = current;
   }
 
-  function previewText(content) {
-    const limit = 4000;
-    const text = String(content || "").replace(/\f/g, "\n\n──────── bagian/halaman berikutnya ────────\n\n");
-    return text.length > limit
-      ? `${text.slice(0, limit)}\n\n… (${(text.length - limit).toLocaleString("id-ID")} karakter lagi tidak ditampilkan)`
-      : text;
+  function titleFromFile(name) {
+    return name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").trim();
   }
 
-  function summaryRow(label, valueHtml) {
-    return `<dt>${F.escapeHtml(label)}</dt><dd>${valueHtml}</dd>`;
+  function setUploadFile(file) {
+    $("file-drop-text").textContent = file ? file.name : "Klik untuk memilih file, atau seret ke sini";
+    $("file-drop").classList.toggle("has-file", Boolean(file));
+    if (file && uploadMode() === "new" && !$("doc-title").value.trim()) {
+      $("doc-title").value = titleFromFile(file.name);
+    }
+  }
+
+  function openUploadDialog(options = {}) {
+    showTab("docs");
+    $("upload-form").reset();
+    status($("upload-status"), "");
+    document.querySelector(`input[name="upload-mode"][value="${options.documentId ? "existing" : "new"}"]`).checked = true;
+    loadUploadView()
+      .then(() => {
+        if (options.documentId) $("existing-doc-select").value = String(options.documentId);
+        if (options.documentType) $("doc-type").value = options.documentType;
+      })
+      .catch((error) => status($("upload-status"), F.escapeHtml(error.message), "error"));
+    if (options.file) {
+      const transfer = new DataTransfer();
+      transfer.items.add(options.file);
+      $("file-input").files = transfer.files;
+    }
+    setUploadFile(options.file || null);
+    onUploadModeChange();
+    $("upload-dialog").showModal();
+  }
+
+  let toastTimer = null;
+  function toast(html, kind) {
+    const box = $("toast");
+    box.className = `toast ${kind ? `toast-${kind}` : ""}`;
+    box.innerHTML = html;
+    box.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { box.hidden = true; }, 7000);
   }
 
   async function runUpload(event) {
@@ -425,10 +515,12 @@
     if (state.uploading || !state.organizationId) return;
 
     const file = $("file-input").files[0];
-    if (!file) return;
+    if (!file) {
+      status($("upload-status"), "Pilih file terlebih dahulu.", "warn");
+      return;
+    }
 
     let documentId = null;
-    let documentLabel = "";
     let newDocument = null;
 
     if (uploadMode() === "existing") {
@@ -437,23 +529,16 @@
         status($("upload-status"), "Pilih dokumen terlebih dahulu.", "warn");
         return;
       }
-      documentLabel = $("existing-doc-select").selectedOptions[0].textContent;
     } else {
-      const title = $("doc-title").value.trim();
-      const type = $("doc-type").value.trim();
-      if (!title || !type) {
-        status($("upload-status"), "Judul dan jenis dokumen wajib diisi.", "warn");
-        return;
-      }
+      const title = $("doc-title").value.trim() || titleFromFile(file.name);
+      const type = $("doc-type").value.trim() || "lainnya";
       newDocument = { title, document_type: type };
-      documentLabel = title;
     }
 
     state.uploading = true;
     state.lastUploadedContentId = null;
     $("upload-button").disabled = true;
-    $("upload-result").hidden = true;
-    status($("upload-status"), "Mengunggah dan mengekstrak teks…", "info");
+    status($("upload-status"), `<span class="dots"><i></i><i></i><i></i></span> Mengunggah dan membaca isi file…`, "info");
 
     try {
       if (newDocument) {
@@ -477,38 +562,20 @@
       }
 
       state.catalogLoadedFor = null;
-      const version = result.version;
-      const ok = !result.extraction_error;
+      $("upload-dialog").close();
+      loadDocsView();
 
-      $("upload-summary").innerHTML =
-        summaryRow("Dokumen", F.escapeHtml(documentLabel)) +
-        summaryRow("Versi", `v${version.version_number} ${statusBadge(version.processing_status)}`) +
-        summaryRow("Berkas", F.escapeHtml(file.name)) +
-        summaryRow("Hash SHA-256", `<code>${F.escapeHtml(version.file_hash)}</code>`) +
-        summaryRow(
-          "Ekstraksi",
-          ok
-            ? `${result.extracted_characters.toLocaleString("id-ID")} karakter · metode <code>${F.escapeHtml(result.extraction_method)}</code>`
-            : `<span class="badge badge-error">gagal</span> ${F.escapeHtml(result.extraction_error)}`
-        );
-
-      if (ok) {
-        const extracted = await api(
-          `/documents/${documentId}/versions/${version.id}/extracted-contents/${result.extracted_content_id}`
-        );
-        $("extract-preview").textContent = previewText(extracted.content);
+      if (result.extraction_error) {
+        toast(`<strong>${F.escapeHtml(file.name)}</strong> tersimpan, tetapi isinya tidak bisa dibaca.`, "warn");
+      } else {
         state.lastUploadedContentId = result.extracted_content_id;
         refreshReviewCount();
-        status($("upload-status"), "Berkas tersimpan dan teks berhasil diekstrak. Langkah berikutnya: review.", "");
-      } else {
-        status($("upload-status"), "Berkas tersimpan, tetapi teksnya tidak dapat diekstrak sehingga belum bisa dicari.", "warn");
+        toast(
+          `<strong>${F.escapeHtml(file.name)}</strong> terunggah. Bisa ditanyakan setelah diperiksa peneliti.` +
+            (state.researcher ? ` <button type="button" class="linklike" id="toast-review">Periksa sekarang</button>` : ""),
+          "ok"
+        );
       }
-
-      $("extract-preview").hidden = !ok;
-      $("open-review-button").hidden = !ok;
-      $("upload-result").hidden = false;
-      $("upload-form").reset();
-      loadUploadView().catch(() => null);
     } catch (error) {
       status($("upload-status"), F.escapeHtml(error.message), "error");
     } finally {
@@ -851,6 +918,7 @@
     try {
       const data = await api(`/checklist/${query({ organization_id: state.organizationId })}`);
       state.checklist = data;
+      renderCompleteness(data);
 
       $("checklist-head").innerHTML = `<tr><th scope="col">Program</th>${data.required_types
         .map((t) => `<th scope="col">${F.escapeHtml(t.label)}</th>`)
@@ -858,7 +926,7 @@
 
       if (!data.programs.length) {
         $("checklist-body").innerHTML = "";
-        status($("checklist-status"), "Belum ada program dalam konteks ini. Program dibuat lewat API (/docs → Programs).", "warn");
+        status($("checklist-status"), "Belum ada program. Program dibuat lewat API (/docs → Programs).", "warn");
       } else {
         const s = data.summary;
         const total = Object.values(s).reduce((a, b) => a + b, 0);
@@ -922,10 +990,7 @@
     const program = findProgram(programId);
     if (!program) return;
     setContext(program);
-    document.querySelector('input[name="upload-mode"][value="new"]').checked = true;
-    $("doc-type").value = documentType;
-    openUpload();
-    $("doc-title").focus();
+    openUploadDialog({ documentType });
   }
 
   function openExclusion(programId, documentType) {
@@ -1028,7 +1093,7 @@
         break;
       case "upload-version":
         document.querySelector('input[name="upload-mode"][value="existing"]').checked = true;
-        openUpload();
+        openUploadDialog();
         loadUploadView().then(() => {
           $("existing-doc-select").value = button.dataset.document;
         });
@@ -1066,12 +1131,6 @@
     if (name === "review") loadReviewQueue();
   }
 
-  function openUpload() {
-    showTab("docs");
-    $("upload-panel").open = true;
-    $("upload-panel").scrollIntoView({ block: "start" });
-  }
-
   function setResearcherMode(on) {
     state.researcher = on;
     $("researcher-mode").checked = on;
@@ -1095,11 +1154,48 @@
       radio.addEventListener("change", onUploadModeChange)
     );
     $("upload-form").addEventListener("submit", runUpload);
-    $("open-review-button").addEventListener("click", () => {
+    $("upload-open").addEventListener("click", () => openUploadDialog());
+    $("upload-cancel").addEventListener("click", () => $("upload-dialog").close());
+    $("file-input").addEventListener("change", (e) => setUploadFile(e.target.files[0]));
+    $("files-body").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-file-action]");
+      if (button) openUploadDialog({ documentId: Number(button.dataset.document) });
+    });
+    $("toast").addEventListener("click", (event) => {
+      if (event.target.id !== "toast-review") return;
       const id = state.lastUploadedContentId;
-      setResearcherMode(true);
+      $("toast").hidden = true;
       showTab("review");
       if (id) openReview(id);
+    });
+    // Seret-lepas file ke daftar dokumen atau ke kotak unggah.
+    const zone = $("drop-zone");
+    ["dragenter", "dragover"].forEach((type) => zone.addEventListener(type, (e) => {
+      if (!e.dataTransfer || ![...e.dataTransfer.types].includes("Files")) return;
+      e.preventDefault();
+      zone.classList.add("dragging");
+    }));
+    ["dragleave", "drop"].forEach((type) => zone.addEventListener(type, (e) => {
+      if (type === "dragleave" && zone.contains(e.relatedTarget)) return;
+      zone.classList.remove("dragging");
+    }));
+    zone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer.files[0];
+      if (file) openUploadDialog({ file });
+    });
+    const drop = $("file-drop");
+    drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("dragging"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("dragging"));
+    drop.addEventListener("drop", (e) => {
+      e.preventDefault();
+      drop.classList.remove("dragging");
+      const file = e.dataTransfer.files[0];
+      if (!file) return;
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      $("file-input").files = transfer.files;
+      setUploadFile(file);
     });
 
     $("tab-review").addEventListener("click", () => showTab("review"));

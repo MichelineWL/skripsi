@@ -106,3 +106,11 @@ def get_answer_service(
         yield AnswerService(retrieval_service=retrieval)
     finally:
         retrieval.qdrant_service.close()
+
+
+def get_library_service(
+    db: Annotated[Session, Depends(get_db)],
+):
+    from app.services.library_service import LibraryService
+
+    return LibraryService(db)

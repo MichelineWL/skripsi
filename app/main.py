@@ -17,6 +17,7 @@ from app.api.routes.retrieval import router as retrieval_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.checklist import router as checklist_router
 from app.api.routes.answers import router as answers_router
+from app.api.routes.library import router as library_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -36,6 +37,18 @@ app.include_router(retrieval_router)
 app.include_router(reviews_router)
 app.include_router(checklist_router)
 app.include_router(answers_router)
+app.include_router(library_router)
+
+@app.middleware("http")
+async def revalidate_frontend_assets(request, call_next):
+    # Browser selalu memeriksa ulang HTML/JS/CSS, supaya perubahan
+    # tampilan langsung terpakai tanpa harus hard refresh.
+    response = await call_next(request)
+    content_type = response.headers.get("content-type", "")
+    if content_type.startswith(("text/html", "text/javascript", "application/javascript", "text/css")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
 
 @app.get("/health")
 def health_check():

@@ -68,97 +68,39 @@
       <p class="composer-hint">Enter untuk kirim, Shift+Enter untuk baris baru. Selalu cek sumbernya.</p>
     </section>
 
-    <section id="view-docs" class="page" role="tabpanel" aria-labelledby="tab-docs" hidden>
-      <h2 class="page-title">Dokumen</h2>
-      <details id="upload-panel" class="panel upload-wrap">
-        <summary class="panel-title">+ Unggah dokumen</summary>
-    <section id="view-upload">
-      <form id="upload-form" class="panel upload-panel">
-        <fieldset class="mode">
-          <legend class="panel-title">Unggah sebagai</legend>
-          <label class="check"><input type="radio" name="upload-mode" value="new" checked> Dokumen baru</label>
-          <label class="check"><input type="radio" name="upload-mode" value="existing"> Versi baru dari dokumen yang sudah ada</label>
-        </fieldset>
+    <section id="view-docs" class="page files-page" role="tabpanel" aria-labelledby="tab-docs" hidden>
+      <div class="files-header">
+        <h2 class="page-title">Dokumen</h2>
+        <button type="button" id="upload-open" class="primary">⬆ Unggah</button>
+      </div>
 
-        <div id="new-doc-fields" class="form-grid">
-          <label>Judul dokumen
-            <input type="text" id="doc-title" maxlength="255" placeholder="Contoh: SOP Finance COMPFEST 18">
-          </label>
-          <label>Jenis dokumen
-            <input type="text" id="doc-type" maxlength="100" list="doc-type-options" placeholder="Contoh: sop">
-            <datalist id="doc-type-options">
-              <option value="sop"></option><option value="proposal"></option><option value="guide"></option>
-              <option value="checklist"></option><option value="meeting_minutes"></option><option value="report"></option>
-              <option value="budget"></option><option value="lpj"></option>
-            </datalist>
-          </label>
-          <label>Periode <span class="hint">(opsional)</span>
-            <select id="period-select"><option value="">Tidak diisi</option></select>
-          </label>
-          <label>Divisi <span class="hint">(opsional)</span>
-            <select id="division-select"><option value="">Tidak diisi</option></select>
-          </label>
-          <label>Program <span class="hint">(opsional)</span>
-            <select id="program-select"><option value="">Tidak diisi</option></select>
-          </label>
-          <p class="hint full" id="upload-context-summary"></p>
-        </div>
+      <div id="completeness" class="completeness" hidden></div>
+      <div id="files-status" aria-live="polite"></div>
 
-        <div id="existing-doc-fields" class="form-grid" hidden>
-          <label class="full">Dokumen
-            <select id="existing-doc-select"></select>
-          </label>
-        </div>
-
-        <label class="file-field">Berkas
-          <input type="file" id="file-input" accept=".pdf,.txt,.docx,.xlsx" required>
-          <span class="hint">PDF, TXT, DOCX, atau XLSX. Berkas identik dengan versi sebelumnya akan ditolak.</span>
-        </label>
-
-        <div class="search-options">
-          <button type="submit" id="upload-button" class="primary">Unggah &amp; ekstrak teks</button>
-        </div>
-      </form>
-
-      <div id="upload-status" aria-live="polite"></div>
-
-      <section id="upload-result" class="panel" hidden>
-        <h2 class="panel-title">Hasil unggahan</h2>
-        <dl id="upload-summary" class="summary"></dl>
-        <pre id="extract-preview" class="preview"></pre>
-        <p class="hint">Teks ini belum bisa dipakai untuk menjawab. Peneliti perlu memeriksa dan menyetujuinya dulu (Mode peneliti → Review ekstraksi).</p>
-        <div class="search-options">
-          <button type="button" id="open-review-button" class="primary">Review teks ini</button>
-        </div>
-      </section>
-    </section>
-      </details>
-
-    <section id="view-catalog" aria-labelledby="catalog-title">
-      <h2 id="catalog-title" class="section-title">Daftar dokumen</h2>
-      <div id="catalog-status" aria-live="polite"></div>
-      <div class="table-wrap">
-        <table class="catalog">
+      <div id="drop-zone" class="drop-zone">
+        <table class="files">
           <thead>
             <tr>
-              <th scope="col">Dokumen</th>
-              <th scope="col">Jenis</th>
-              <th scope="col">Periode</th>
-              <th scope="col">Divisi</th>
-              <th scope="col">Program</th>
-              <th scope="col">Versi</th>
+              <th scope="col">Nama</th>
+              <th scope="col" class="col-date">Diubah</th>
+              <th scope="col" class="col-size">Ukuran</th>
+              <th scope="col" class="col-status">Status</th>
+              <th scope="col" class="col-actions"><span class="sr-only">Aksi</span></th>
             </tr>
           </thead>
-          <tbody id="catalog-body"></tbody>
+          <tbody id="files-body"></tbody>
         </table>
+        <div id="files-empty" class="files-empty" hidden>
+          <div class="files-empty-icon" aria-hidden="true">📂</div>
+          <p><strong>Belum ada dokumen</strong></p>
+          <p class="hint">Seret file ke sini, atau klik Unggah.</p>
+        </div>
+        <div class="drop-overlay" aria-hidden="true">Lepaskan untuk mengunggah</div>
       </div>
-    </section>
 
-    <section id="view-checklist" aria-labelledby="checklist-title">
-      <h2 id="checklist-title" class="section-title">Kelengkapan dokumen</h2>
-      <p class="disclaimer">Setiap program diharapkan memiliki dokumen wajib di bawah ini. <strong>“Belum ditemukan”</strong>
-        berarti dokumen belum ada di sistem (belum diunggah atau belum diberi label program), <em>bukan</em> berarti dokumen
-        itu tidak pernah dibuat. Dokumen dihitung <strong>ditemukan</strong> setelah teksnya disetujui peneliti.</p>
+      <details id="checklist-details" class="panel researcher-only checklist-details" hidden>
+        <summary class="panel-title">Checklist per program (peneliti)</summary>
+    <section id="view-checklist" aria-label="Checklist per program">
       <div id="checklist-status" aria-live="polite"></div>
       <div class="table-wrap">
         <table class="catalog checklist">
@@ -174,6 +116,56 @@
         <ul id="unlabeled-list" class="unlabeled-list"></ul>
       </section>
     </section>
+      </details>
+    </section>
+
+    <dialog id="upload-dialog" class="upload-dialog" aria-labelledby="upload-title">
+      <form id="upload-form" method="dialog">
+        <h2 id="upload-title" class="dialog-title">Unggah dokumen</h2>
+
+        <label class="file-drop" id="file-drop">
+          <input type="file" id="file-input" accept=".pdf,.txt,.docx,.xlsx">
+          <span class="file-drop-icon" aria-hidden="true">📄</span>
+          <span id="file-drop-text">Klik untuk memilih file, atau seret ke sini</span>
+          <span class="hint">PDF, Word, Excel, atau TXT · maks. 25 MB</span>
+        </label>
+
+        <div class="mode-switch" role="radiogroup" aria-label="Unggah sebagai">
+          <label><input type="radio" name="upload-mode" value="new" checked> Dokumen baru</label>
+          <label><input type="radio" name="upload-mode" value="existing"> Versi baru dokumen lama</label>
+        </div>
+
+        <div id="new-doc-fields" class="dialog-fields">
+          <label>Nama dokumen
+            <input type="text" id="doc-title" maxlength="255" placeholder="Terisi otomatis dari nama file">
+          </label>
+          <label>Jenis dokumen
+            <input type="text" id="doc-type" maxlength="100" list="doc-type-options" placeholder="Contoh: timeline">
+            <datalist id="doc-type-options"></datalist>
+          </label>
+          <details class="researcher-only label-fields" hidden>
+            <summary>Label periode/divisi/program</summary>
+            <label>Periode <select id="period-select"><option value="">Tidak diisi</option></select></label>
+            <label>Divisi <select id="division-select"><option value="">Tidak diisi</option></select></label>
+            <label>Program <select id="program-select"><option value="">Tidak diisi</option></select></label>
+            <p class="hint" id="upload-context-summary"></p>
+          </details>
+        </div>
+
+        <div id="existing-doc-fields" class="dialog-fields" hidden>
+          <label>Dokumen
+            <select id="existing-doc-select"></select>
+          </label>
+        </div>
+
+        <div id="upload-status" aria-live="polite"></div>
+
+        <div class="dialog-actions">
+          <button type="button" id="upload-cancel" class="secondary">Batal</button>
+          <button type="submit" id="upload-button" class="primary">Unggah</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog id="exclusion-dialog" aria-labelledby="exclusion-title">
       <form id="exclusion-form" method="dialog">
@@ -193,8 +185,6 @@
         </div>
       </form>
     </dialog>
-
-    </section>
 
     <section id="view-review" class="page" role="tabpanel" aria-labelledby="tab-review" hidden>
       <div class="panel review-toolbar">
@@ -268,6 +258,8 @@
       </section>
     </section>
   </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="/format.js"></script>
   <script src="/app.js"></script>

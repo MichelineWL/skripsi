@@ -39,3 +39,14 @@ def test_layout_has_sidebar_and_no_context_panel():
     # Label periode/divisi/program hanya ada di formulir unggah.
     upload_form = html[html.index('id="upload-form"'):html.index("</form>", html.index('id="upload-form"'))]
     assert 'id="period-select"' in upload_form
+
+
+def test_documents_page_is_a_file_list_with_upload_dialog():
+    html = client.get("/").text
+
+    assert 'id="files-body"' in html and 'id="drop-zone"' in html
+    assert '<dialog id="upload-dialog"' in html and 'id="upload-open"' in html
+    # Label program hanya untuk peneliti, tersembunyi di dalam dialog unggah.
+    dialog = html[html.index('<dialog id="upload-dialog"'):html.index("</dialog>", html.index('<dialog id="upload-dialog"'))]
+    assert 'id="program-select"' in dialog and "researcher-only" in dialog
+    assert 'id="view-catalog"' not in html
