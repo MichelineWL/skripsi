@@ -144,8 +144,16 @@ RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
 class GeminiAnswerGenerator:
+    """Memanggil Gemini; jika model utama penuh atau kuotanya habis,
+    otomatis pindah ke model cadangan (settings.gemini_answer_fallback_models).
+    """
+
+    # Model selain yang terakhir dicoba lebih sedikit agar cepat pindah.
+    PRIMARY_ATTEMPTS = 2
+
     def __init__(self, client=None, model: str | None = None, sleep=time.sleep,
-                 system_instruction: str | None = None, max_attempts: int | None = None):
+                 system_instruction: str | None = None, max_attempts: int | None = None,
+                 fallback_models: list[str] | None = None):
         if client is None:
             if not settings.gemini_api_key:
                 raise BusinessRuleError("Gemini API key is not configured.")
@@ -155,15 +163,47 @@ class GeminiAnswerGenerator:
 
         self.client = client
         self.model = model or settings.gemini_answer_model
+        fallbacks = settings.gemini_answer_fallback_models if fallback_models is None else fallback_models
+        self.models = list(dict.fromkeys([self.model, *fallbacks]))
         self.max_attempts = max(1, max_attempts or settings.answer_retry_max_attempts)
         self._sleep = sleep
         self.system_instruction = system_instruction or SYSTEM_INSTRUCTION
+        # Model yang benar-benar menjawab permintaan terakhir.
+        self.last_model = None
 
     def generate(self, prompt: str) -> str:
-        for attempt in range(1, self.max_attempts + 1):
+        last_error = None
+        daily_quota = False
+        for index, model in enumerate(self.models):
+            is_last = index == len(self.models) - 1
+            attempts = self.max_attempts if is_last else min(self.PRIMARY_ATTEMPTS, self.max_attempts)
+            try:
+                text = self._generate_with(model, prompt, attempts)
+            except _ModelUnavailable as exc:
+                last_error = exc.__cause__
+                daily_quota = daily_quota or exc.daily_quota
+                if not is_last:
+                    logger.warning("Model %s unavailable; switching to fallback %s.", model, self.models[index + 1])
+                continue
+            self.last_model = model
+            return text
+
+        if daily_quota and _status_code(last_error) not in {500, 502, 503, 504}:
+            raise BusinessRuleError(
+                "Kuota harian model AI sudah habis. Coba lagi besok, "
+                "atau aktifkan billing di Google AI Studio."
+            ) from last_error
+        if _status_code(last_error) in RETRYABLE_STATUS:
+            raise BusinessRuleError(
+                "Model AI sedang sibuk atau kuota per menit habis. Coba lagi sebentar lagi."
+            ) from last_error
+        raise BusinessRuleError("Gagal menghubungi model AI.") from last_error
+
+    def _generate_with(self, model: str, prompt: str, attempts: int) -> str:
+        for attempt in range(1, attempts + 1):
             try:
                 response = self.client.models.generate_content(
-                    model=self.model,
+                    model=model,
                     contents=prompt,
                     config={
                         "system_instruction": self.system_instruction,
@@ -171,32 +211,31 @@ class GeminiAnswerGenerator:
                         "response_mime_type": "application/json",
                     },
                 )
-                break
+                return getattr(response, "text", "") or ""
             except Exception as exc:
                 status = _status_code(exc)
                 if _is_daily_quota(exc):
                     # Kuota harian tidak pulih dengan menunggu beberapa detik.
-                    logger.error("Gemini daily quota exhausted. Model: %s", self.model)
-                    raise BusinessRuleError(
-                        "Kuota harian model AI sudah habis. Coba lagi besok, "
-                        "atau aktifkan billing di Google AI Studio."
-                    ) from exc
-                if status in RETRYABLE_STATUS and attempt < self.max_attempts:
+                    logger.error("Gemini daily quota exhausted. Model: %s", model)
+                    raise _ModelUnavailable(daily_quota=True) from exc
+                if status in RETRYABLE_STATUS and attempt < attempts:
                     delay = min(2 ** attempt, 20)
                     logger.warning(
-                        "Gemini answer request returned %s; retrying in %ss (attempt %d/%d).",
-                        status, delay, attempt, self.max_attempts,
+                        "Gemini %s returned %s; retrying in %ss (attempt %d/%d).",
+                        model, status, delay, attempt, attempts,
                     )
                     self._sleep(delay)
                     continue
-                logger.exception("Gemini answer request failed. Model: %s", self.model)
-                if status in RETRYABLE_STATUS:
-                    raise BusinessRuleError(
-                        "Model AI sedang sibuk atau kuota per menit habis. Coba lagi sebentar lagi."
-                    ) from exc
-                raise BusinessRuleError("Gagal menghubungi model AI.") from exc
+                logger.warning("Gemini request failed. Model: %s, status: %s", model, status)
+                # 404: model tidak tersedia untuk key ini -> coba cadangan juga.
+                raise _ModelUnavailable(daily_quota=False) from exc
+        raise _ModelUnavailable(daily_quota=False)  # pragma: no cover
 
-        return getattr(response, "text", "") or ""
+
+class _ModelUnavailable(Exception):
+    def __init__(self, daily_quota: bool):
+        super().__init__("model unavailable")
+        self.daily_quota = daily_quota
 
 
 class AnswerService:
@@ -305,7 +344,7 @@ class AnswerService:
             "warnings": warnings,
             "citations": [retrieved[number - 1] for number in cited_numbers],
             "retrieved": retrieved,
-            "model": getattr(self.generator, "model", None),
+            "model": getattr(self.generator, "last_model", None) or getattr(self.generator, "model", None),
             "prompt_version": PROMPT_VERSION,
         }
         self._log(response, organization_id, retrieval.get("filters"))

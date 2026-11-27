@@ -176,7 +176,7 @@ def test_gemini_generator_sends_system_instruction_and_json_mode():
             return type("R", (), {"text": '{"status": "answered"}'})()
 
     client = type("C", (), {"models": Models()})()
-    gen = GeminiAnswerGenerator(client=client, model="m")
+    gen = GeminiAnswerGenerator(client=client, model="m", fallback_models=[])
 
     assert gen.generate("p") == '{"status": "answered"}'
     sent = client.models.kwargs
@@ -193,7 +193,7 @@ def test_gemini_failure_is_business_error():
 
     client = type("C", (), {"models": Models()})()
     with pytest.raises(BusinessRuleError):
-        GeminiAnswerGenerator(client=client, model="m", sleep=lambda s: None).generate("p")
+        GeminiAnswerGenerator(client=client, model="m", fallback_models=[], sleep=lambda s: None).generate("p")
 
 
 def flaky_client(errors, text='{"status": "answered"}'):
@@ -218,7 +218,7 @@ class FakeApiError(Exception):
 def test_gemini_retries_busy_model_then_succeeds():
     client, models = flaky_client([FakeApiError(503), FakeApiError(429)])
     slept = []
-    gen = GeminiAnswerGenerator(client=client, model="m", sleep=slept.append)
+    gen = GeminiAnswerGenerator(client=client, model="m", fallback_models=[], sleep=slept.append)
 
     assert gen.generate("p") == '{"status": "answered"}'
     assert models.calls == 3
@@ -227,7 +227,7 @@ def test_gemini_retries_busy_model_then_succeeds():
 
 def test_gemini_gives_up_after_max_attempts_with_clear_message():
     client, models = flaky_client([FakeApiError(503)] * 10)
-    gen = GeminiAnswerGenerator(client=client, model="m", sleep=lambda s: None)
+    gen = GeminiAnswerGenerator(client=client, model="m", fallback_models=[], sleep=lambda s: None)
 
     with pytest.raises(BusinessRuleError, match="sibuk"):
         gen.generate("p")
@@ -236,7 +236,7 @@ def test_gemini_gives_up_after_max_attempts_with_clear_message():
 
 def test_gemini_does_not_retry_not_found():
     client, models = flaky_client([FakeApiError(404)])
-    gen = GeminiAnswerGenerator(client=client, model="m", sleep=lambda s: None)
+    gen = GeminiAnswerGenerator(client=client, model="m", fallback_models=[], sleep=lambda s: None)
 
     with pytest.raises(BusinessRuleError, match="Gagal menghubungi"):
         gen.generate("p")
@@ -289,7 +289,71 @@ def test_gemini_daily_quota_is_not_retried_and_says_so():
     class Client:
         models = Models()
 
-    gen = GeminiAnswerGenerator(client=Client(), model="m", sleep=lambda s: None)
+    gen = GeminiAnswerGenerator(client=Client(), model="m", fallback_models=[], sleep=lambda s: None)
     with pytest.raises(BusinessRuleError, match="Kuota harian"):
         gen.generate("p")
     assert len(calls) == 1
+
+
+def recording_client(behaviour):
+    """behaviour: model -> list of errors to raise before succeeding."""
+    calls = []
+
+    class Models:
+        def generate_content(self, **kwargs):
+            calls.append(kwargs["model"])
+            queue = behaviour.get(kwargs["model"], [])
+            if queue:
+                raise queue.pop(0)
+            return type("R", (), {"text": f'{{"by": "{kwargs["model"]}"}}'})()
+
+    return type("C", (), {"models": Models()})(), calls
+
+
+def test_busy_primary_switches_to_fallback_quickly():
+    client, calls = recording_client({"utama": [FakeApiError(503)] * 9})
+    gen = GeminiAnswerGenerator(client=client, model="utama", fallback_models=["cadangan"], sleep=lambda s: None)
+
+    assert gen.generate("p") == '{"by": "cadangan"}'
+    assert calls == ["utama", "utama", "cadangan"]  # dua kali coba, lalu pindah
+    assert gen.last_model == "cadangan"
+
+
+def test_daily_quota_on_primary_goes_straight_to_fallback():
+    quota = FakeApiError(429)
+    quota.args = ("429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier",)
+    client, calls = recording_client({"utama": [quota]})
+    gen = GeminiAnswerGenerator(client=client, model="utama", fallback_models=["cadangan"], sleep=lambda s: None)
+
+    assert gen.generate("p") == '{"by": "cadangan"}'
+    assert calls == ["utama", "cadangan"]
+
+
+def test_primary_used_when_healthy():
+    client, calls = recording_client({})
+    gen = GeminiAnswerGenerator(client=client, model="utama", fallback_models=["cadangan"])
+
+    gen.generate("p")
+    assert calls == ["utama"] and gen.last_model == "utama"
+
+
+def test_all_models_busy_gives_clear_message():
+    client, calls = recording_client({"utama": [FakeApiError(503)] * 9, "cadangan": [FakeApiError(503)] * 9})
+    gen = GeminiAnswerGenerator(client=client, model="utama", fallback_models=["cadangan"],
+                                sleep=lambda s: None, max_attempts=3)
+
+    with pytest.raises(BusinessRuleError, match="sibuk"):
+        gen.generate("p")
+    assert calls == ["utama", "utama", "cadangan", "cadangan", "cadangan"]
+
+
+def test_answer_reports_model_that_actually_answered(tmp_path):
+    class Gen:
+        model = "utama"
+        last_model = "cadangan"
+
+        def generate(self, prompt):
+            return '{"status": "answered", "answer": "x", "citations": [1]}'
+
+    out = service([result()], Gen(), tmp_path).answer("q", organization_id=1)
+    assert out["model"] == "cadangan"

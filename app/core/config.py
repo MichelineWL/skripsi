@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     gemini_http_client: str = "httpx"
     # Model untuk menyusun jawaban chat (Gemini, disetujui 2026-11-27).
     gemini_answer_model: str = "gemini-3.8-flash"
+    # Dipakai berurutan jika model utama penuh (503) atau kuotanya habis.
+    gemini_answer_fallback_models: list[str] = ["gemini-3.5-flash-lite"]
 
     # Jawaban chat
     answer_retrieval_limit: int = 6
