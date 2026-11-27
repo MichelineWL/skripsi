@@ -1,0 +1,21 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_index_is_served():
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "Document Continuity Assistant" in response.text
+
+
+def test_frontend_assets_are_served():
+    for path in ("/app.js", "/format.js", "/styles.css"):
+        assert client.get(path).status_code == 200
+
+
+def test_api_routes_take_precedence_over_static_mount():
+    assert client.get("/health").json() == {"status": "healthy"}

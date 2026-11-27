@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.api.routes.organizations import router as organizations_router
@@ -31,3 +34,15 @@ app.include_router(retrieval_router)
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
+
+
+# Frontend statis dilayani di "/" setelah semua route API terdaftar,
+# sehingga route API tetap didahulukan.
+frontend_dir = Path(__file__).resolve().parent.parent / "frontend" / "static"
+
+if frontend_dir.is_dir():
+    app.mount(
+        "/",
+        StaticFiles(directory=frontend_dir, html=True),
+        name="frontend",
+    )

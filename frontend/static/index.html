@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document Continuity Assistant</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">DCA</span>
+      <div>
+        <h1>Document Continuity Assistant</h1>
+        <p class="brand-sub">Penelusuran bukti dokumen untuk serah terima organisasi</p>
+      </div>
+    </div>
+    <label class="org-picker">
+      <span>Organisasi</span>
+      <select id="org-select" aria-label="Pilih organisasi"></select>
+    </label>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Halaman">
+    <button class="tab" role="tab" id="tab-search" aria-controls="view-search" aria-selected="true">Cari bukti</button>
+    <button class="tab" role="tab" id="tab-catalog" aria-controls="view-catalog" aria-selected="false">Katalog dokumen</button>
+  </nav>
+
+  <main>
+    <div id="global-message" class="notice notice-error" role="alert" hidden></div>
+
+    <!-- Konteks dipakai bersama oleh pencarian dan katalog -->
+    <section class="panel context-panel" aria-labelledby="context-title">
+      <h2 id="context-title" class="panel-title">Konteks</h2>
+      <div class="context-grid">
+        <label>Periode
+          <select id="period-select"><option value="">Semua periode</option></select>
+        </label>
+        <label>Divisi
+          <select id="division-select"><option value="">Semua divisi</option></select>
+        </label>
+        <label>Program
+          <select id="program-select"><option value="">Semua program</option></select>
+        </label>
+      </div>
+      <p class="hint">Jika filter diisi, dokumen yang belum diberi label konteks tersebut tidak ikut dicari.</p>
+    </section>
+
+    <section id="view-search" role="tabpanel" aria-labelledby="tab-search">
+      <form id="search-form" class="panel search-panel">
+        <label for="query-input" class="panel-title">Pertanyaan atau kata kunci</label>
+        <textarea id="query-input" rows="2" maxlength="2000" required
+          placeholder="Contoh: bagaimana prosedur reimbursement dana kegiatan?"></textarea>
+        <div class="search-options">
+          <label class="check">
+            <input type="checkbox" id="latest-only">
+            Hanya versi dokumen terbaru
+          </label>
+          <label class="inline">Jumlah hasil
+            <select id="limit-select">
+              <option>3</option><option selected>5</option><option>10</option>
+            </select>
+          </label>
+          <button type="submit" id="search-button" class="primary">Cari</button>
+        </div>
+      </form>
+
+      <p class="disclaimer">
+        Hasil berikut adalah <strong>potongan dokumen asli</strong> yang paling mirip dengan pertanyaan,
+        bukan jawaban yang dibuat sistem. Skor adalah kemiripan semantik, bukan tingkat kebenaran.
+        Tidak adanya hasil berarti tidak ditemukan <em>di dokumen yang sudah dimasukkan</em>.
+      </p>
+
+      <div id="search-status" aria-live="polite"></div>
+      <ol id="results" class="results"></ol>
+    </section>
+
+    <section id="view-catalog" role="tabpanel" aria-labelledby="tab-catalog" hidden>
+      <div id="catalog-status" aria-live="polite"></div>
+      <div class="table-wrap">
+        <table class="catalog">
+          <thead>
+            <tr>
+              <th scope="col">Dokumen</th>
+              <th scope="col">Jenis</th>
+              <th scope="col">Periode</th>
+              <th scope="col">Divisi</th>
+              <th scope="col">Program</th>
+              <th scope="col">Versi</th>
+            </tr>
+          </thead>
+          <tbody id="catalog-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/format.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
