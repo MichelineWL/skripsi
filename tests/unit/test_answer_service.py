@@ -273,3 +273,23 @@ def test_verify_with_is_ignored_for_answered(tmp_path):
 def test_no_evidence_has_empty_verify_with(tmp_path):
     out = service([], ExplodingGenerator(), tmp_path).answer("q", organization_id=1)
     assert out["verify_with"] == []
+
+
+def test_gemini_daily_quota_is_not_retried_and_says_so():
+    class DailyQuota(Exception):
+        code = 429
+
+    calls = []
+
+    class Models:
+        def generate_content(self, **kwargs):
+            calls.append(kwargs)
+            raise DailyQuota("429 RESOURCE_EXHAUSTED quotaId GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+
+    class Client:
+        models = Models()
+
+    gen = GeminiAnswerGenerator(client=Client(), model="m", sleep=lambda s: None)
+    with pytest.raises(BusinessRuleError, match="Kuota harian"):
+        gen.generate("p")
+    assert len(calls) == 1

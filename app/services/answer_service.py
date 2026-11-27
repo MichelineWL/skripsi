@@ -130,6 +130,11 @@ def _status_code(exc: Exception):
     return int(match.group(1)) if match else None
 
 
+def _is_daily_quota(exc: Exception) -> bool:
+    text = str(exc)
+    return "RESOURCE_EXHAUSTED" in text and ("PerDay" in text or "per day" in text)
+
+
 # Gangguan sementara di sisi model (kuota per menit, server sibuk).
 RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
@@ -163,6 +168,13 @@ class GeminiAnswerGenerator:
                 break
             except Exception as exc:
                 status = _status_code(exc)
+                if _is_daily_quota(exc):
+                    # Kuota harian tidak pulih dengan menunggu beberapa detik.
+                    logger.error("Gemini daily quota exhausted. Model: %s", self.model)
+                    raise BusinessRuleError(
+                        "Kuota harian model AI sudah habis. Coba lagi besok, "
+                        "atau aktifkan billing di Google AI Studio."
+                    ) from exc
                 if status in RETRYABLE_STATUS and attempt < self.max_attempts:
                     delay = min(2 ** attempt, 20)
                     logger.warning(
