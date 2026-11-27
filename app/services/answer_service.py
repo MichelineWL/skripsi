@@ -15,6 +15,7 @@ from pathlib import Path
 
 from app.core.config import settings
 from app.core.exceptions import BusinessRuleError
+from app.core.gemini_errors import BILLING_DEPLETED_MESSAGE, is_billing_depleted
 
 
 logger = logging.getLogger(__name__)
@@ -214,6 +215,10 @@ class GeminiAnswerGenerator:
                 return getattr(response, "text", "") or ""
             except Exception as exc:
                 status = _status_code(exc)
+                if is_billing_depleted(exc):
+                    # Semua model memakai saldo project yang sama.
+                    logger.error("Gemini prepaid credits depleted. Model: %s", model)
+                    raise BusinessRuleError(BILLING_DEPLETED_MESSAGE) from exc
                 if _is_daily_quota(exc):
                     # Kuota harian tidak pulih dengan menunggu beberapa detik.
                     logger.error("Gemini daily quota exhausted. Model: %s", model)

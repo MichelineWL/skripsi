@@ -381,3 +381,12 @@ def test_model_failure_is_logged_as_error_then_raised(tmp_path):
     line = json.loads((tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert line["status"] == "error" and line["participant_code"] == "P02"
     assert "sibuk" in line["answer"]
+
+
+def test_depleted_prepaid_credits_stop_without_fallback():
+    client, calls = recording_client({"utama": [FakeApiError(402)]})
+    gen = GeminiAnswerGenerator(client=client, model="utama", fallback_models=["cadangan"], sleep=lambda s: None)
+
+    with pytest.raises(BusinessRuleError, match="Saldo kredit Gemini habis"):
+        gen.generate("p")
+    assert calls == ["utama"]

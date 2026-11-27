@@ -11,6 +11,7 @@ from google import genai
 
 from app.core.config import settings
 from app.core.exceptions import BusinessRuleError
+from app.core.gemini_errors import BILLING_DEPLETED_MESSAGE, is_billing_depleted
 
 
 logger = logging.getLogger(__name__)
@@ -202,6 +203,9 @@ class EmbeddingService:
                 )
 
             except Exception as exc:
+                if is_billing_depleted(exc):
+                    logger.error("Gemini prepaid credits depleted (embedding).")
+                    raise BusinessRuleError(BILLING_DEPLETED_MESSAGE) from exc
                 if (
                     not self._is_rate_limit_error(exc)
                     or attempt >= max_attempts
