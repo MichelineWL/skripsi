@@ -93,3 +93,16 @@ def get_checklist_service(
     db: Annotated[Session, Depends(get_db)],
 ) -> ChecklistService:
     return ChecklistService(db)
+
+
+def get_answer_service(
+    db: Annotated[Session, Depends(get_db)],
+):
+    from app.services.answer_service import AnswerService
+
+    retrieval = RetrievalService(db=db)
+
+    try:
+        yield AnswerService(retrieval_service=retrieval)
+    finally:
+        retrieval.qdrant_service.close()

@@ -1,0 +1,47 @@
+from pydantic import BaseModel, Field, field_validator
+
+
+class AnswerRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    organization_id: int = Field(gt=0)
+    limit: int | None = Field(default=None, ge=1, le=10)
+    period_id: int | None = Field(default=None, gt=0)
+    division_id: int | None = Field(default=None, gt=0)
+    program_id: int | None = Field(default=None, gt=0)
+
+    @field_validator("question")
+    @classmethod
+    def strip_question(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Question cannot be empty.")
+        return value
+
+
+class AnswerSource(BaseModel):
+    number: int
+    document_id: int
+    document_title: str
+    document_type: str | None = None
+    version_number: int
+    is_latest_version: bool = True
+    period_name: str | None = None
+    division_name: str | None = None
+    program_name: str | None = None
+    locator: str | None = None
+    page_number: int | None = None
+    score: float | None = None
+    excerpt: str = ""
+
+
+class AnswerResponse(BaseModel):
+    question: str
+    # answered | partial | insufficient_evidence | conflict
+    status: str
+    answer: str
+    missing: str | None = None
+    warnings: list[str] = []
+    citations: list[AnswerSource]
+    retrieved: list[AnswerSource]
+    model: str | None = None
+    prompt_version: str

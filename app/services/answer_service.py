@@ -1,0 +1,302 @@
+"""Jawaban berbasis bukti (DR03, DR06; DP2, DP5).
+
+Alur: ambil potongan sumber yang disetujui (RetrievalService), minta model
+menjawab HANYA dari potongan itu, lalu periksa sitasinya. Jika tidak ada
+potongan yang terambil, model tidak dipanggil sama sekali dan sistem
+menyatakan bukti tidak cukup.
+"""
+
+import json
+import logging
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+from app.core.config import settings
+from app.core.exceptions import BusinessRuleError
+
+
+logger = logging.getLogger(__name__)
+
+PROMPT_VERSION = "answer-v1"
+
+
+class AnswerStatus:
+    ANSWERED = "answered"
+    PARTIAL = "partial"
+    INSUFFICIENT = "insufficient_evidence"
+    CONFLICT = "conflict"
+
+    ALL = (ANSWERED, PARTIAL, INSUFFICIENT, CONFLICT)
+
+
+NO_EVIDENCE_TEXT = (
+    "Informasi ini tidak ditemukan di dokumen yang tersedia. "
+    "Tanyakan ke pengurus sebelumnya atau pihak yang bertanggung jawab."
+)
+
+UNCITED_WARNING = (
+    "Jawaban tidak menyertakan sumber yang valid, jadi tidak dapat diverifikasi."
+)
+
+SYSTEM_INSTRUCTION = """Kamu adalah asisten handover organisasi mahasiswa.
+Jawab pertanyaan HANYA berdasarkan potongan sumber bernomor yang diberikan.
+
+Aturan:
+1. Jangan memakai pengetahuan di luar sumber. Jangan mengarang nama, angka,
+   tanggal, alasan, atau kontak yang tidak tertulis.
+2. Setiap klaim penting harus didukung sumber. Cantumkan nomor sumber yang
+   dipakai pada daftar "citations".
+3. Pilih status:
+   - "answered": sumber menjawab pertanyaan secara lengkap.
+   - "partial": sumber hanya menjawab sebagian; sebutkan bagian yang tidak ada.
+   - "insufficient_evidence": sumber tidak memuat jawabannya.
+   - "conflict": sumber saling bertentangan; sebutkan masing-masing versi
+     beserta sumbernya, jangan memilih salah satu sebagai kebenaran.
+4. Jika sumber secara eksplisit menyatakan sesuatu tidak tercatat atau belum
+   ada, sampaikan itu apa adanya.
+5. Jawab dalam bahasa Indonesia yang singkat dan jelas.
+
+Balas HANYA dengan JSON:
+{"status": "...", "answer": "...", "citations": [1, 2], "missing": "..."}
+"missing" berisi informasi yang dicari tetapi tidak ada di sumber (kosongkan
+jika tidak ada)."""
+
+
+def build_prompt(question: str, results: list[dict]) -> str:
+    blocks = []
+    for number, result in enumerate(results, start=1):
+        source = result["source"]
+        context = " / ".join(
+            value for value in (
+                source.get("period_name"),
+                source.get("division_name"),
+                source.get("program_name"),
+            ) if value
+        )
+        header = (
+            f"[{number}] {source['document_title']} "
+            f"(versi {source['version_number']}"
+            f"{', terbaru' if source.get('is_latest_version') else ', versi lama'}"
+            f"{'; ' + context if context else ''}"
+            f"{'; bagian: ' + result['locator'] if result.get('locator') else ''})"
+        )
+        blocks.append(f"{header}\n{result['content']}")
+
+    return (
+        "SUMBER:\n\n" + "\n\n---\n\n".join(blocks)
+        + f"\n\nPERTANYAAN:\n{question}"
+    )
+
+
+def parse_model_output(text: str) -> dict:
+    """Ambil objek JSON dari keluaran model (boleh dibungkus ```json)."""
+    if not text:
+        raise BusinessRuleError("Model tidak mengembalikan jawaban.")
+
+    cleaned = text.strip()
+    fenced = re.search(r"```(?:json)?\s*(\{.*\})\s*```", cleaned, re.DOTALL)
+    if fenced:
+        cleaned = fenced.group(1)
+    elif not cleaned.startswith("{"):
+        start, end = cleaned.find("{"), cleaned.rfind("}")
+        if start != -1 and end > start:
+            cleaned = cleaned[start:end + 1]
+
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise BusinessRuleError("Jawaban model tidak dapat dibaca.") from exc
+
+    if not isinstance(data, dict):
+        raise BusinessRuleError("Jawaban model tidak dapat dibaca.")
+
+    return data
+
+
+class GeminiAnswerGenerator:
+    def __init__(self, client=None, model: str | None = None):
+        if client is None:
+            if not settings.gemini_api_key:
+                raise BusinessRuleError("Gemini API key is not configured.")
+            from google import genai
+
+            client = genai.Client(api_key=settings.gemini_api_key)
+
+        self.client = client
+        self.model = model or settings.gemini_answer_model
+
+    def generate(self, prompt: str) -> str:
+        try:
+            response = self.client.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config={
+                    "system_instruction": SYSTEM_INSTRUCTION,
+                    "temperature": 0,
+                    "response_mime_type": "application/json",
+                },
+            )
+        except Exception as exc:
+            logger.exception("Gemini answer request failed. Model: %s", self.model)
+            raise BusinessRuleError("Gagal menghubungi model AI.") from exc
+
+        return getattr(response, "text", "") or ""
+
+
+class AnswerService:
+    def __init__(
+        self,
+        retrieval_service,
+        generator=None,
+        log_path: str | None = None,
+    ):
+        self.retrieval_service = retrieval_service
+        self._generator = generator
+        self.log_path = Path(log_path or settings.answer_log_path) if (
+            log_path or settings.answer_log_path
+        ) else None
+
+    @property
+    def generator(self):
+        # Dibuat saat dibutuhkan: pertanyaan tanpa bukti tidak memerlukan
+        # model (dan tidak memerlukan API key).
+        if self._generator is None:
+            self._generator = GeminiAnswerGenerator()
+        return self._generator
+
+    def answer(
+        self,
+        question: str,
+        organization_id: int,
+        limit: int | None = None,
+        period_id: int | None = None,
+        division_id: int | None = None,
+        program_id: int | None = None,
+    ) -> dict:
+        question = (question or "").strip()
+        if not question:
+            raise BusinessRuleError("Pertanyaan tidak boleh kosong.")
+
+        retrieval = self.retrieval_service.search(
+            query=question,
+            organization_id=organization_id,
+            limit=limit or settings.answer_retrieval_limit,
+            period_id=period_id,
+            division_id=division_id,
+            program_id=program_id,
+        )
+        results = retrieval["results"]
+        retrieved = [self._source_view(number, r) for number, r in enumerate(results, start=1)]
+
+        if not results:
+            response = {
+                "question": question,
+                "status": AnswerStatus.INSUFFICIENT,
+                "answer": NO_EVIDENCE_TEXT,
+                "missing": question,
+                "warnings": [],
+                "citations": [],
+                "retrieved": [],
+                "model": None,
+                "prompt_version": PROMPT_VERSION,
+            }
+            self._log(response, organization_id, retrieval.get("filters"))
+            return response
+
+        raw = self.generator.generate(build_prompt(question, results))
+        data = parse_model_output(raw)
+
+        status = data.get("status")
+        if status not in AnswerStatus.ALL:
+            status = AnswerStatus.PARTIAL
+
+        answer_text = str(data.get("answer") or "").strip()
+        missing = str(data.get("missing") or "").strip()
+        warnings = []
+
+        cited_numbers = []
+        for value in data.get("citations") or []:
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= number <= len(results) and number not in cited_numbers:
+                cited_numbers.append(number)
+
+        if status == AnswerStatus.INSUFFICIENT:
+            if not answer_text:
+                answer_text = NO_EVIDENCE_TEXT
+        elif not cited_numbers:
+            # Klaim tanpa sumber tidak boleh tampil sebagai jawaban pasti.
+            status = AnswerStatus.PARTIAL
+            warnings.append(UNCITED_WARNING)
+
+        if not answer_text:
+            answer_text = NO_EVIDENCE_TEXT
+            status = AnswerStatus.INSUFFICIENT
+
+        response = {
+            "question": question,
+            "status": status,
+            "answer": answer_text,
+            "missing": missing or None,
+            "warnings": warnings,
+            "citations": [retrieved[number - 1] for number in cited_numbers],
+            "retrieved": retrieved,
+            "model": getattr(self.generator, "model", None),
+            "prompt_version": PROMPT_VERSION,
+        }
+        self._log(response, organization_id, retrieval.get("filters"))
+        return response
+
+    @staticmethod
+    def _source_view(number: int, result: dict) -> dict:
+        source = result["source"]
+        return {
+            "number": number,
+            "document_id": source["document_id"],
+            "document_title": source["document_title"],
+            "document_type": source.get("document_type"),
+            "version_number": source["version_number"],
+            "is_latest_version": source.get("is_latest_version", True),
+            "period_name": source.get("period_name"),
+            "division_name": source.get("division_name"),
+            "program_name": source.get("program_name"),
+            "locator": result.get("locator"),
+            "page_number": result.get("page_number"),
+            "score": result.get("score"),
+            "excerpt": result.get("content", ""),
+        }
+
+    def _log(self, response: dict, organization_id: int, filters) -> None:
+        """Simpan setiap tanya-jawab untuk evaluasi (Bab 3.6.2)."""
+        if self.log_path is None:
+            return
+        record = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "organization_id": organization_id,
+            "filters": filters,
+            "question": response["question"],
+            "status": response["status"],
+            "answer": response["answer"],
+            "missing": response["missing"],
+            "warnings": response["warnings"],
+            "cited": [
+                {"number": c["number"], "document_title": c["document_title"], "locator": c["locator"]}
+                for c in response["citations"]
+            ],
+            "retrieved": [
+                {"number": r["number"], "document_title": r["document_title"],
+                 "locator": r["locator"], "score": r["score"]}
+                for r in response["retrieved"]
+            ],
+            "model": response["model"],
+            "prompt_version": response["prompt_version"],
+        }
+        try:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.log_path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        except OSError:
+            logger.warning("Could not write answer log to %s", self.log_path)

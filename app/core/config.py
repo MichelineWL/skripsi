@@ -12,6 +12,15 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_http_client: str = "httpx"
+    # Model untuk menyusun jawaban chat. Belum final: perlu dikonfirmasi
+    # (lihat Rencana UAT, "Pertanyaan yang perlu dijawab").
+    gemini_answer_model: str = "gemini-2.5-flash"
+
+    # Jawaban chat
+    answer_retrieval_limit: int = 6
+    # Log JSONL setiap tanya-jawab untuk evaluasi teknis. Kosongkan
+    # untuk mematikan.
+    answer_log_path: str = "storage/answer_logs.jsonl"
 
     # Embedding rate control
     embedding_batch_size: int = 4

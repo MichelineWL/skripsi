@@ -1,0 +1,196 @@
+import json
+
+import pytest
+
+from app.core.exceptions import BusinessRuleError
+from app.services.answer_service import (
+    NO_EVIDENCE_TEXT,
+    UNCITED_WARNING,
+    AnswerService,
+    GeminiAnswerGenerator,
+    build_prompt,
+    parse_model_output,
+)
+
+
+def result(title="D01 Struktur", content="Logistik mengurus venue.", locator="Bagian 2", latest=True):
+    return {
+        "score": 0.8,
+        "content": content,
+        "locator": locator,
+        "page_number": None,
+        "source": {
+            "document_id": 1,
+            "document_title": title,
+            "document_type": "struktur",
+            "version_number": 1,
+            "is_latest_version": latest,
+            "period_name": "2027",
+            "division_name": "BPH Inti",
+            "program_name": "FKD 2027",
+        },
+    }
+
+
+class FakeRetrieval:
+    def __init__(self, results):
+        self.results = results
+        self.calls = []
+
+    def search(self, **kwargs):
+        self.calls.append(kwargs)
+        return {"results": self.results, "filters": {"program_id": kwargs.get("program_id")}}
+
+
+class FakeGenerator:
+    model = "fake-model"
+
+    def __init__(self, payload):
+        self.payload = payload if isinstance(payload, str) else json.dumps(payload)
+        self.prompts = []
+
+    def generate(self, prompt):
+        self.prompts.append(prompt)
+        return self.payload
+
+
+class ExplodingGenerator:
+    model = "never"
+
+    def generate(self, prompt):
+        raise AssertionError("model must not be called without evidence")
+
+
+def service(results, generator, tmp_path=None):
+    log = str(tmp_path / "log.jsonl") if tmp_path else ""
+    return AnswerService(FakeRetrieval(results), generator=generator, log_path=log or None)
+
+
+def test_no_evidence_does_not_call_model(tmp_path):
+    svc = service([], ExplodingGenerator(), tmp_path)
+
+    out = svc.answer("Siapa vendor sound system?", organization_id=1)
+
+    assert out["status"] == "insufficient_evidence"
+    assert out["answer"] == NO_EVIDENCE_TEXT
+    assert out["citations"] == []
+
+
+def test_answered_with_valid_citations(tmp_path):
+    gen = FakeGenerator({"status": "answered", "answer": "Venue dan konsumsi.", "citations": [1], "missing": ""})
+    svc = service([result()], gen, tmp_path)
+
+    out = svc.answer("Apa tugas Logistik?", organization_id=1, program_id=3)
+
+    assert out["status"] == "answered"
+    assert out["answer"] == "Venue dan konsumsi."
+    assert [c["document_title"] for c in out["citations"]] == ["D01 Struktur"]
+    assert out["citations"][0]["locator"] == "Bagian 2"
+    assert out["model"] == "fake-model"
+    assert svc.retrieval_service.calls[0]["program_id"] == 3
+
+
+def test_out_of_range_and_duplicate_citations_are_dropped(tmp_path):
+    gen = FakeGenerator({"status": "answered", "answer": "x", "citations": [1, 1, 7, "a"]})
+    out = service([result()], gen, tmp_path).answer("q", organization_id=1)
+
+    assert [c["number"] for c in out["citations"]] == [1]
+
+
+def test_answer_without_citation_is_downgraded(tmp_path):
+    gen = FakeGenerator({"status": "answered", "answer": "Pasti H-30.", "citations": []})
+    out = service([result()], gen, tmp_path).answer("q", organization_id=1)
+
+    assert out["status"] == "partial"
+    assert UNCITED_WARNING in out["warnings"]
+
+
+def test_conflict_status_is_kept(tmp_path):
+    gen = FakeGenerator({"status": "conflict", "answer": "H-45 vs H-60", "citations": [1, 2]})
+    out = service([result(), result(title="D04 Evaluasi")], gen, tmp_path).answer("q", organization_id=1)
+
+    assert out["status"] == "conflict"
+    assert len(out["citations"]) == 2
+
+
+def test_model_says_insufficient(tmp_path):
+    gen = FakeGenerator({"status": "insufficient_evidence", "answer": "", "citations": [], "missing": "nama vendor"})
+    out = service([result()], gen, tmp_path).answer("q", organization_id=1)
+
+    assert out["status"] == "insufficient_evidence"
+    assert out["answer"] == NO_EVIDENCE_TEXT
+    assert out["missing"] == "nama vendor"
+    assert out["warnings"] == []
+
+
+def test_unknown_status_becomes_partial(tmp_path):
+    gen = FakeGenerator({"status": "yakin", "answer": "x", "citations": [1]})
+    assert service([result()], gen, tmp_path).answer("q", organization_id=1)["status"] == "partial"
+
+
+def test_unreadable_model_output_raises(tmp_path):
+    with pytest.raises(BusinessRuleError):
+        service([result()], FakeGenerator("bukan json"), tmp_path).answer("q", organization_id=1)
+
+
+def test_blank_question_rejected(tmp_path):
+    with pytest.raises(BusinessRuleError):
+        service([], ExplodingGenerator(), tmp_path).answer("   ", organization_id=1)
+
+
+def test_every_answer_is_logged(tmp_path):
+    gen = FakeGenerator({"status": "answered", "answer": "x", "citations": [1]})
+    svc = service([result()], gen, tmp_path)
+    svc.answer("satu", organization_id=1)
+    service([], ExplodingGenerator(), tmp_path).answer("dua", organization_id=1)
+
+    lines = [json.loads(line) for line in (tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines()]
+
+    assert [line["question"] for line in lines] == ["satu", "dua"]
+    assert lines[0]["cited"][0]["document_title"] == "D01 Struktur"
+    assert lines[0]["prompt_version"] == "answer-v1"
+    assert lines[1]["status"] == "insufficient_evidence"
+
+
+def test_prompt_numbers_sources_and_marks_old_versions():
+    prompt = build_prompt("Kapan?", [result(), result(title="Timeline", latest=False, locator=None)])
+
+    assert "[1] D01 Struktur (versi 1, terbaru; 2027 / BPH Inti / FKD 2027; bagian: Bagian 2)" in prompt
+    assert "[2] Timeline (versi 1, versi lama; 2027 / BPH Inti / FKD 2027)" in prompt
+    assert prompt.rstrip().endswith("Kapan?")
+
+
+@pytest.mark.parametrize("text", [
+    '{"status": "answered"}',
+    '```json\n{"status": "answered"}\n```',
+    'Berikut jawabannya: {"status": "answered"} selesai',
+])
+def test_parse_model_output_variants(text):
+    assert parse_model_output(text)["status"] == "answered"
+
+
+def test_gemini_generator_sends_system_instruction_and_json_mode():
+    class Models:
+        def generate_content(self, **kwargs):
+            self.kwargs = kwargs
+            return type("R", (), {"text": '{"status": "answered"}'})()
+
+    client = type("C", (), {"models": Models()})()
+    gen = GeminiAnswerGenerator(client=client, model="m")
+
+    assert gen.generate("p") == '{"status": "answered"}'
+    sent = client.models.kwargs
+    assert sent["model"] == "m"
+    assert sent["config"]["response_mime_type"] == "application/json"
+    assert sent["config"]["temperature"] == 0
+    assert "HANYA" in sent["config"]["system_instruction"]
+
+
+def test_gemini_failure_is_business_error():
+    class Models:
+        def generate_content(self, **kwargs):
+            raise RuntimeError("429")
+
+    client = type("C", (), {"models": Models()})()
+    with pytest.raises(BusinessRuleError):
+        GeminiAnswerGenerator(client=client, model="m").generate("p")
