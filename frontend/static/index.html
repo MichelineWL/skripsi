@@ -6,69 +6,70 @@
   <title>Document Continuity Assistant</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
-  <header class="topbar">
+<body class="app">
+  <aside class="sidebar" aria-label="Navigasi">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">DCA</span>
       <div>
         <h1>Document Continuity Assistant</h1>
-        <p class="brand-sub">Tanya jawab dokumen handover, lengkap dengan sumbernya</p>
+        <p class="brand-sub">Asisten dokumen handover</p>
       </div>
     </div>
-    <label class="org-picker">
-      <span>Organisasi</span>
-      <select id="org-select" aria-label="Pilih organisasi"></select>
-    </label>
-  </header>
 
-  <nav class="tabs" role="tablist" aria-label="Halaman">
-    <button class="tab" role="tab" id="tab-ask" aria-controls="view-ask" aria-selected="true">Tanya</button>
-    <button class="tab" role="tab" id="tab-docs" aria-controls="view-docs" aria-selected="false">Dokumen</button>
-    <button class="tab researcher-only" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false" hidden>
-      Review ekstraksi <span id="review-count" class="count" hidden></span>
-    </button>
-    <label class="check researcher-toggle">
-      <input type="checkbox" id="researcher-mode"> Mode peneliti
-    </label>
-  </nav>
+    <button type="button" id="new-chat" class="new-chat">+ Percakapan baru</button>
 
-  <main>
+    <nav class="side-nav" role="tablist" aria-orientation="vertical" aria-label="Halaman">
+      <button class="tab" role="tab" id="tab-ask" aria-controls="view-ask" aria-selected="true">
+        <span class="tab-icon" aria-hidden="true">💬</span> Chatbot
+      </button>
+      <button class="tab" role="tab" id="tab-docs" aria-controls="view-docs" aria-selected="false">
+        <span class="tab-icon" aria-hidden="true">📁</span> Dokumen
+      </button>
+      <button class="tab researcher-only" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false" hidden>
+        <span class="tab-icon" aria-hidden="true">🔍</span> Review ekstraksi <span id="review-count" class="count" hidden></span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <label class="org-picker">
+        <span>Organisasi</span>
+        <select id="org-select" aria-label="Pilih organisasi"></select>
+      </label>
+      <label class="check researcher-toggle">
+        <input type="checkbox" id="researcher-mode"> Mode peneliti
+      </label>
+    </div>
+  </aside>
+
+  <main class="main">
     <div id="global-message" class="notice notice-error" role="alert" hidden></div>
 
-    <!-- Konteks dipakai bersama oleh pencarian dan katalog -->
-    <section class="panel context-panel" aria-labelledby="context-title">
-      <h2 id="context-title" class="panel-title">Konteks <span class="hint">(opsional)</span></h2>
-      <div class="context-grid">
-        <label>Periode
-          <select id="period-select"><option value="">Semua periode</option></select>
-        </label>
-        <label>Divisi
-          <select id="division-select"><option value="">Semua divisi</option></select>
-        </label>
-        <label>Program
-          <select id="program-select"><option value="">Semua program</option></select>
-        </label>
-      </div>
-      <p class="hint">Kosongkan untuk bertanya ke semua dokumen. Jika diisi, hanya dokumen dengan label tersebut yang dipakai.</p>
-    </section>
-
-    <section id="view-ask" role="tabpanel" aria-labelledby="tab-ask">
-      <div id="chat-log" class="chat-log" aria-live="polite">
-        <div id="chat-empty" class="chat-empty">
-          <p><strong>Tanyakan apa saja tentang dokumen handover.</strong> Jawaban hanya disusun dari dokumen yang sudah
-            dimasukkan, dan setiap jawaban menunjukkan sumbernya. Jika informasinya tidak ada, sistem akan mengatakannya.</p>
-          <p class="hint">Contoh: “Apa saja tugas divisi Logistik?” atau “Kalau venue berubah, siapa yang harus dikabari?”</p>
+    <section id="view-ask" class="chat-view" role="tabpanel" aria-labelledby="tab-ask">
+      <div class="chat-scroll">
+        <div id="chat-log" class="chat-log" aria-live="polite">
+          <div id="chat-empty" class="chat-empty">
+            <h2>Mau tanya apa tentang handover?</h2>
+            <p>Jawaban hanya disusun dari dokumen yang sudah dimasukkan, lengkap dengan sumbernya.
+              Kalau informasinya tidak ada, chatbot akan bilang terus terang.</p>
+            <div class="suggestions">
+              <button type="button" class="suggestion" data-question="Divisi apa saja yang ada di kepanitiaan ini?">Divisi apa saja yang ada di kepanitiaan ini?</button>
+              <button type="button" class="suggestion" data-question="Bagaimana cara mengajukan dana kegiatan?">Bagaimana cara mengajukan dana kegiatan?</button>
+              <button type="button" class="suggestion" data-question="Apa saja pelajaran dari evaluasi tahun lalu?">Apa saja pelajaran dari evaluasi tahun lalu?</button>
+            </div>
+          </div>
         </div>
       </div>
-      <form id="ask-form" class="panel chat-input">
+      <form id="ask-form" class="composer">
         <label for="question-input" class="sr-only">Pertanyaan</label>
-        <textarea id="question-input" rows="2" maxlength="1000" required
-          placeholder="Tulis pertanyaan… (Enter untuk kirim, Shift+Enter untuk baris baru)"></textarea>
-        <button type="submit" id="ask-button" class="primary">Kirim</button>
+        <textarea id="question-input" rows="1" maxlength="1000" required
+          placeholder="Tulis pertanyaan…"></textarea>
+        <button type="submit" id="ask-button" class="send" aria-label="Kirim">➤</button>
       </form>
+      <p class="composer-hint">Enter untuk kirim, Shift+Enter untuk baris baru. Selalu cek sumbernya.</p>
     </section>
 
-    <section id="view-docs" role="tabpanel" aria-labelledby="tab-docs" hidden>
+    <section id="view-docs" class="page" role="tabpanel" aria-labelledby="tab-docs" hidden>
+      <h2 class="page-title">Dokumen</h2>
       <details id="upload-panel" class="panel upload-wrap">
         <summary class="panel-title">+ Unggah dokumen</summary>
     <section id="view-upload">
@@ -91,8 +92,16 @@
               <option value="budget"></option><option value="lpj"></option>
             </datalist>
           </label>
-          <p class="hint full">Label konteks diambil dari panel <strong>Konteks</strong> di atas:
-            <span id="upload-context-summary"></span></p>
+          <label>Periode <span class="hint">(opsional)</span>
+            <select id="period-select"><option value="">Tidak diisi</option></select>
+          </label>
+          <label>Divisi <span class="hint">(opsional)</span>
+            <select id="division-select"><option value="">Tidak diisi</option></select>
+          </label>
+          <label>Program <span class="hint">(opsional)</span>
+            <select id="program-select"><option value="">Tidak diisi</option></select>
+          </label>
+          <p class="hint full" id="upload-context-summary"></p>
         </div>
 
         <div id="existing-doc-fields" class="form-grid" hidden>
@@ -187,7 +196,7 @@
 
     </section>
 
-    <section id="view-review" role="tabpanel" aria-labelledby="tab-review" hidden>
+    <section id="view-review" class="page" role="tabpanel" aria-labelledby="tab-review" hidden>
       <div class="panel review-toolbar">
         <label>Nama reviewer
           <input type="text" id="reviewer-name" maxlength="100" placeholder="Nama kamu (dicatat di riwayat)">

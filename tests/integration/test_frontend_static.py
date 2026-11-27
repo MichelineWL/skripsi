@@ -29,3 +29,13 @@ def test_index_has_two_main_pages_and_hidden_review():
     # Review hanya muncul di mode peneliti.
     assert 'id="tab-review"' in html and "researcher-only" in html
     assert 'id="tab-search"' not in html
+
+
+def test_layout_has_sidebar_and_no_context_panel():
+    html = client.get("/").text
+
+    assert 'class="sidebar"' in html and 'id="new-chat"' in html
+    assert "context-panel" not in html
+    # Label periode/divisi/program hanya ada di formulir unggah.
+    upload_form = html[html.index('id="upload-form"'):html.index("</form>", html.index('id="upload-form"'))]
+    assert 'id="period-select"' in upload_form

@@ -155,7 +155,7 @@
     state.divisions = divisions;
     state.programs = programs;
 
-    fillSelect($("period-select"), periods, "Semua periode", null);
+    fillSelect($("period-select"), periods, "Tidak diisi", null);
     refreshDependentSelects();
 
     if (docsVisible()) loadDocsView();
@@ -171,7 +171,7 @@
     const programSelect = $("program-select");
 
     const divisions = state.divisions.filter((d) => periodId === null || d.period_id === periodId);
-    fillSelect(divisionSelect, divisions, "Semua divisi", divisionSelect.value);
+    fillSelect(divisionSelect, divisions, "Tidak diisi", divisionSelect.value);
 
     const divisionId = selectedId(divisionSelect);
     const programs = state.programs.filter(
@@ -179,17 +179,12 @@
         (periodId === null || p.period_id === periodId) &&
         (divisionId === null || p.division_id === divisionId)
     );
-    fillSelect(programSelect, programs, "Semua program", programSelect.value);
+    fillSelect(programSelect, programs, "Tidak diisi", programSelect.value);
   }
 
   function onContextChange() {
     refreshDependentSelects();
-    state.catalogLoadedFor = null;
-    if (docsVisible()) {
-      loadCatalog();
-      updateUploadContext();
-      loadChecklist();
-    }
+    updateUploadContext();
   }
 
   // ---------- tanya (chat) ----------
@@ -226,7 +221,7 @@
       </li>`).join("");
   }
 
-  function renderAnswer(data, filters) {
+  function renderAnswer(data) {
     const info = F.answerStatus(data.status);
     const others = data.retrieved.filter(
       (r) => !data.citations.some((c) => c.number === r.number)
@@ -234,7 +229,7 @@
     const warnings = (data.warnings || [])
       .map((w) => `<p class="notice notice-warn">${F.escapeHtml(w)}</p>`).join("");
     const missing = data.missing && data.status !== "insufficient_evidence"
-      ? `<p class="missing"><strong>Belum ditemukan di dokumen:</strong> ${F.escapeHtml(data.missing)}</p>` : "";
+      ? `<p class="answer-missing"><strong>Belum ditemukan di dokumen:</strong> ${F.escapeHtml(data.missing)}</p>` : "";
     const cited = data.citations.length
       ? `<div class="sources"><h3>Sumber</h3><ol>${renderSources(data.citations)}</ol></div>` : "";
     const rest = others.length
@@ -244,8 +239,7 @@
     return `
       <span class="badge badge-${info.kind}" title="${F.escapeHtml(info.hint)}">${F.escapeHtml(info.label)}</span>
       <div class="answer-text">${F.escapeHtml(data.answer).replace(/\n/g, "<br>")}</div>
-      ${missing}${warnings}${cited}${rest}
-      <p class="hint">Dicari di: ${F.escapeHtml(contextSummary(filters))}</p>`;
+      ${missing}${warnings}${cited}${rest}`;
   }
 
   function addMessage(kind, html) {
@@ -258,6 +252,12 @@
     return node;
   }
 
+  function autoGrow() {
+    const box = $("question-input");
+    box.style.height = "auto";
+    box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
+  }
+
   async function runAsk(event) {
     event.preventDefault();
     if (state.asking || !state.organizationId) return;
@@ -265,18 +265,18 @@
     const text = $("question-input").value.trim();
     if (!text) return;
 
-    const filters = context();
-    const payload = { question: text, organization_id: state.organizationId, ...filters };
+    const payload = { question: text, organization_id: state.organizationId };
 
     state.asking = true;
     $("ask-button").disabled = true;
     $("question-input").value = "";
+    autoGrow();
     addMessage("user", F.escapeHtml(text).replace(/\n/g, "<br>"));
     const reply = addMessage("bot", `<span class="typing">Membaca dokumen…</span>`);
 
     try {
       const data = await api("/answers/", { method: "POST", body: JSON.stringify(payload) });
-      reply.innerHTML = renderAnswer(data, filters);
+      reply.innerHTML = renderAnswer(data);
     } catch (error) {
       reply.classList.add("msg-error");
       reply.innerHTML = `<span class="badge badge-error">Gagal</span>
@@ -324,7 +324,7 @@
   }
 
   async function loadCatalog() {
-    const key = JSON.stringify([state.organizationId, context()]);
+    const key = JSON.stringify([state.organizationId]);
     if (!state.organizationId || state.catalogLoadedFor === key) return;
     state.catalogLoadedFor = key;
 
@@ -333,14 +333,14 @@
     status($("catalog-status"), "Memuat dokumen…", "info");
 
     try {
-      const documents = await api(`/documents/${query({ organization_id: state.organizationId, ...context() })}`);
+      const documents = await api(`/documents/${query({ organization_id: state.organizationId })}`);
       const versions = await Promise.all(
         documents.map((doc) => api(`/documents/${doc.id}/versions`).catch(() => []))
       );
       if (state.catalogLoadedFor !== key) return; // konteks berubah saat memuat
 
       if (!documents.length) {
-        status($("catalog-status"), "Tidak ada dokumen dalam konteks ini.", "warn");
+        status($("catalog-status"), "Belum ada dokumen. Klik \"+ Unggah dokumen\" untuk menambahkan.", "warn");
         return;
       }
 
@@ -379,10 +379,9 @@
 
   function updateUploadContext() {
     const summary = contextSummary(context());
-    $("upload-context-summary").textContent =
-      summary === "seluruh dokumen organisasi"
-        ? "belum ada label (dokumen tidak akan muncul saat pencarian difilter)."
-        : `${summary}.`;
+    $("upload-context-summary").textContent = summary === "semua dokumen"
+      ? "Dokumen akan disimpan tanpa label periode/divisi/program."
+      : `Dokumen akan diberi label: ${summary}.`;
   }
 
   function onUploadModeChange() {
@@ -850,7 +849,7 @@
     status($("checklist-status"), "Memuat checklist…", "info");
 
     try {
-      const data = await api(`/checklist/${query({ organization_id: state.organizationId, ...context() })}`);
+      const data = await api(`/checklist/${query({ organization_id: state.organizationId })}`);
       state.checklist = data;
 
       $("checklist-head").innerHTML = `<tr><th scope="col">Program</th>${data.required_types
@@ -1063,8 +1062,6 @@
       $(`tab-${tab}`).setAttribute("aria-selected", String(active));
       $(`view-${tab}`).hidden = !active;
     });
-    // Konteks dipakai Tanya dan Dokumen, tidak dipakai Review.
-    document.querySelector(".context-panel").hidden = name === "review";
     if (name === "docs") loadDocsView();
     if (name === "review") loadReviewQueue();
   }
@@ -1133,6 +1130,18 @@
       $(id).addEventListener("change", onContextChange)
     );
     $("ask-form").addEventListener("submit", runAsk);
+    $("new-chat").addEventListener("click", () => {
+      clearChat();
+      showTab("ask");
+      $("question-input").focus();
+    });
+    $("chat-empty").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-question]");
+      if (!button) return;
+      $("question-input").value = button.dataset.question;
+      $("ask-form").requestSubmit();
+    });
+    $("question-input").addEventListener("input", autoGrow);
     $("question-input").addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
