@@ -1,3 +1,4 @@
+
 from sqlalchemy import select, delete
 from sqlalchemy.orm import Session
 
@@ -28,17 +29,24 @@ class ChunkRepository:
         extracted_content_id: int,
         chunks: list[Chunk],
     ) -> list[Chunk]:
-        self.db.execute(
-            delete(Chunk).where(
-                Chunk.extracted_content_id
-                == extracted_content_id
+        try:
+            self.db.execute(
+                delete(Chunk).where(
+                    Chunk.extracted_content_id
+                    == extracted_content_id
+                )
             )
-        )
 
-        self.db.add_all(chunks)
-        self.db.commit()
+            self.db.add_all(chunks)
+            self.db.flush()
 
-        for chunk in chunks:
-            self.db.refresh(chunk)
+            self.db.commit()
 
-        return chunks
+            for chunk in chunks:
+                self.db.refresh(chunk)
+
+            return chunks
+
+        except Exception:
+            self.db.rollback()
+            raise

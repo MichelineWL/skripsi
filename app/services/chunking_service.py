@@ -1,3 +1,4 @@
+
 import re
 
 from app.models.chunk import Chunk
@@ -16,6 +17,10 @@ class ChunkingService:
     MAX_CHUNK_SIZE = 3500
     CHUNK_OVERLAP = 400
 
+    SENTENCE_PATTERN = re.compile(
+        r"(?<=[.!?])\s+"
+    )
+
     def __init__(self, db):
         self.db = db
         self.chunk_repository = ChunkRepository(db)
@@ -26,6 +31,7 @@ class ChunkingService:
     def build_chunks(
         self,
         extracted_content_id: int,
+        remove_preamble: bool = False,
     ) -> list[Chunk]:
         extracted_content = (
             self.extracted_content_repository.get_by_id(
@@ -38,7 +44,10 @@ class ChunkingService:
                 "Extracted content not found."
             )
 
-        content = extracted_content.content.strip()
+        content = self._preprocess_content(
+            extracted_content.content,
+            remove_preamble=remove_preamble,
+        )
 
         if not content:
             raise BusinessRuleError(
@@ -74,13 +83,13 @@ class ChunkingService:
     def chunk_extracted_content(
         self,
         extracted_content_id: int,
+        remove_preamble: bool = False,
     ) -> list[Chunk]:
         chunks = self.build_chunks(
-            extracted_content_id
+            extracted_content_id,
+            remove_preamble=remove_preamble,
         )
 
-        # Mempertahankan perilaku lama:
-        # replace chunk lama dan simpan hasil terbaru.
         return self.chunk_repository.replace_by_extracted_content(
             extracted_content_id=extracted_content_id,
             chunks=chunks,
@@ -104,6 +113,47 @@ class ChunkingService:
         return self.chunk_repository.get_by_extracted_content(
             extracted_content_id
         )
+
+    @staticmethod
+    def _normalize_whitespace(content: str) -> str:
+        """Collapse extraction-related whitespace into single spaces."""
+        return re.sub(r"\s+", " ", content).strip()
+
+    @classmethod
+    def _preprocess_content(
+        cls,
+        content: str,
+        remove_preamble: bool = False,
+    ) -> str:
+        content = cls._normalize_whitespace(content)
+
+        if remove_preamble:
+            content = cls._remove_document_preamble(content)
+
+        return content
+
+    @classmethod
+    def _remove_document_preamble(
+        cls,
+        content: str,
+    ) -> str:
+        heading = "PENDAHULUAN"
+
+        first_position = content.find(heading)
+
+        if first_position == -1:
+            return content
+
+        second_position = content.find(
+            heading,
+            first_position + len(heading),
+        )
+
+        if second_position == -1:
+            return content
+
+        return content[second_position:].strip()
+
 
     @classmethod
     def _split_content(
@@ -152,55 +202,56 @@ class ChunkingService:
         cls,
         text: str,
     ) -> list[str]:
+        text = text.strip()
+
         if len(text) <= cls.MAX_CHUNK_SIZE:
             return [text]
 
-        # First try splitting by sentence.
-        sentences = re.split(
-            r"(?<=[.!?])\s+",
-            text,
-        )
+        sentences = [
+            sentence.strip()
+            for sentence in cls.SENTENCE_PATTERN.split(text)
+            if sentence.strip()
+        ]
 
-        if len(sentences) > 1:
-            result = []
-            current = ""
+        if len(sentences) <= 1:
+            return cls._split_by_character(
+                text,
+                cls.MAX_CHUNK_SIZE,
+            )
 
-            for sentence in sentences:
-                if len(sentence) > cls.MAX_CHUNK_SIZE:
-                    if current:
-                        result.append(current.strip())
-                        current = ""
+        result = []
+        current = ""
 
-                    result.extend(
-                        cls._split_by_character(
-                            sentence,
-                            cls.MAX_CHUNK_SIZE,
-                        )
+        for sentence in sentences:
+            if len(sentence) > cls.MAX_CHUNK_SIZE:
+                if current:
+                    result.append(current.strip())
+                    current = ""
+
+                result.extend(
+                    cls._split_by_character(
+                        sentence,
+                        cls.MAX_CHUNK_SIZE,
                     )
-                    continue
-
-                candidate = (
-                    f"{current} {sentence}".strip()
                 )
+                continue
 
-                if len(candidate) <= cls.MAX_CHUNK_SIZE:
-                    current = candidate
-                else:
-                    if current:
-                        result.append(current.strip())
+            candidate = (
+                f"{current} {sentence}".strip()
+            )
 
-                    current = sentence
+            if len(candidate) <= cls.TARGET_CHUNK_SIZE:
+                current = candidate
+            else:
+                if current:
+                    result.append(current.strip())
 
-            if current:
-                result.append(current.strip())
+                current = sentence
 
-            return result
+        if current:
+            result.append(current.strip())
 
-        # Fallback: split at whitespace near the limit.
-        return cls._split_by_character(
-            text,
-            cls.MAX_CHUNK_SIZE,
-        )
+        return result
 
     @staticmethod
     def _split_by_character(
@@ -214,7 +265,7 @@ class ChunkingService:
             split_at = remaining.rfind(
                 " ",
                 0,
-                max_size,
+                max_size + 1,
             )
 
             if split_at <= 0:
@@ -231,6 +282,43 @@ class ChunkingService:
 
         return result
 
+
+    @classmethod
+    def _get_sentence_overlap(
+        cls,
+        text: str,
+        max_size: int,
+    ) -> str:
+        if max_size <= 0:
+            return ""
+
+        sentences = [
+            sentence.strip()
+            for sentence in cls.SENTENCE_PATTERN.split(
+                text.strip()
+            )
+            if sentence.strip()
+        ]
+
+        selected = []
+        selected_length = 0
+
+        for sentence in reversed(sentences):
+            added_length = (
+                len(sentence)
+                if not selected
+                else len(sentence) + 1
+            )
+
+            if selected_length + added_length > max_size:
+                break
+
+            selected.insert(0, sentence)
+            selected_length += added_length
+
+        return " ".join(selected)
+
+
     @classmethod
     def _apply_overlap(
         cls,
@@ -245,15 +333,25 @@ class ChunkingService:
             previous_chunk = chunks[index - 1]
             current_chunk = chunks[index]
 
-            overlap = previous_chunk[
-                -cls.CHUNK_OVERLAP:
-            ].strip()
+            available_size = (
+                cls.MAX_CHUNK_SIZE
+                - len(current_chunk)
+                - 2  # separator "\n\n"
+            )
+
+            overlap = cls._get_sentence_overlap(
+                previous_chunk,
+                min(cls.CHUNK_OVERLAP, available_size),
+            )
 
             merged = (
                 f"{overlap}\n\n{current_chunk}"
                 if overlap
                 else current_chunk
             )
+
+            if len(merged) > cls.MAX_CHUNK_SIZE:
+                merged = current_chunk
 
             result.append(merged.strip())
 

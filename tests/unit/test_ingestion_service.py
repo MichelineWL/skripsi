@@ -42,6 +42,7 @@ class FakeChunkRepository:
     def __init__(self, old_chunks=None):
         self.old_chunks = old_chunks or []
         self.persisted_chunks = None
+        self.fail_persist = False
 
     def get_by_extracted_content(self, extracted_content_id):
         return self.old_chunks
@@ -51,6 +52,11 @@ class FakeChunkRepository:
         extracted_content_id,
         chunks,
     ):
+        if self.fail_persist:
+            raise RuntimeError(
+                "Simulated database persistence failure."
+            )
+
         self.persisted_chunks = chunks
         return chunks
 
@@ -58,33 +64,67 @@ class FakeChunkRepository:
 class FakeChunkingService:
     def __init__(self, chunks=None):
         self.chunks = chunks or []
+        self.build_chunks_calls = []
 
-    def build_chunks(self, extracted_content_id):
+    def build_chunks(
+        self,
+        extracted_content_id,
+        remove_preamble=False,
+    ):
+        self.build_chunks_calls.append(
+            {
+                "extracted_content_id": extracted_content_id,
+                "remove_preamble": remove_preamble,
+            }
+        )
         return self.chunks
 
 
 class FakeEmbeddingService:
     def __init__(self, vectors=None):
-        self.vectors = vectors or [[0.1, 0.2, 0.3]]
+        self.vectors = vectors or [
+            [0.1, 0.2, 0.3],
+        ]
         self.calls = []
+        self.batch_calls = []
 
-    def embed_text(self, text):
-        self.calls.append(text)
-        return self.vectors[len(self.calls) - 1]
+    def embed_texts(self, texts):
+        self.batch_calls.append(list(texts))
+        self.calls.extend(texts)
+
+        start = len(self.calls) - len(texts)
+        end = start + len(texts)
+
+        return self.vectors[start:end]
 
 
 class FakeQdrantService:
     def __init__(self):
         self.upsert_calls = []
         self.delete_calls = []
+
         self.fail_upsert = False
         self.fail_delete = False
+
+        self.fail_on_upsert_call = None
+        self.upsert_count = 0
+
         self.vector_counter = 0
 
     def upsert_chunk(self, vector, payload):
         if self.fail_upsert:
             raise BusinessRuleError(
                 "Failed to store vector."
+            )
+
+        self.upsert_count += 1
+
+        if (
+            self.fail_on_upsert_call
+            == self.upsert_count
+        ):
+            raise BusinessRuleError(
+                "Simulated partial upsert failure."
             )
 
         self.vector_counter += 1
@@ -183,6 +223,13 @@ def test_ingestion_successfully_processes_chunks(
 
     assert len(dependencies["db"].scalar_calls) == 1
 
+    assert dependencies["embedding"].batch_calls == [
+        [
+            "Test chunk content",
+            "Second chunk",
+        ]
+    ]
+
 
 def test_ingestion_assigns_vector_ids_to_chunks(
     ingestion_dependencies,
@@ -273,3 +320,86 @@ def test_ingestion_rolls_back_when_vector_storage_fails(
         service.ingest_extracted_content(1)
 
     assert fake_db.rollback_called is True
+
+
+def test_ingestion_cleans_partial_new_vectors_when_upsert_fails(
+    ingestion_dependencies,
+):
+    dependencies = ingestion_dependencies
+
+    qdrant = dependencies["qdrant"]
+    qdrant.fail_on_upsert_call = 2
+
+    with pytest.raises(BusinessRuleError):
+        dependencies["service"].ingest_extracted_content(1)
+
+    # Upsert pertama berhasil, upsert kedua gagal.
+    assert len(qdrant.upsert_calls) == 1
+
+    # Vector baru yang berhasil dibuat dibersihkan.
+    assert qdrant.delete_calls == [
+        ["vector-1"]
+    ]
+
+    # Persistence chunk belum terjadi.
+    assert dependencies["repository"].persisted_chunks is None
+
+    assert dependencies["db"].rollback_called is True
+
+
+def test_ingestion_cleans_new_vectors_when_chunk_persistence_fails(
+    ingestion_dependencies,
+):
+    dependencies = ingestion_dependencies
+
+    dependencies["repository"].fail_persist = True
+
+    with pytest.raises(BusinessRuleError):
+        dependencies["service"].ingest_extracted_content(1)
+
+    # Kedua vector baru sempat dibuat.
+    assert len(
+        dependencies["qdrant"].upsert_calls
+    ) == 2
+
+    # Semua vector baru harus dibersihkan.
+    assert dependencies["qdrant"].delete_calls == [
+        ["vector-1", "vector-2"]
+    ]
+
+    # Chunk DB tidak dianggap berhasil dipersist.
+    assert dependencies["repository"].persisted_chunks is None
+
+    assert dependencies["db"].rollback_called is True
+
+
+def test_ingestion_defaults_to_no_preamble_removal(
+    ingestion_dependencies,
+):
+    dependencies = ingestion_dependencies
+
+    dependencies["service"].ingest_extracted_content(1)
+
+    assert dependencies["chunking"].build_chunks_calls == [
+        {
+            "extracted_content_id": 1,
+            "remove_preamble": False,
+        }
+    ]
+
+def test_ingestion_can_opt_in_to_preamble_removal(
+    ingestion_dependencies,
+):
+    dependencies = ingestion_dependencies
+
+    dependencies["service"].ingest_extracted_content(
+        1,
+        remove_preamble=True,
+    )
+
+    assert dependencies["chunking"].build_chunks_calls == [
+        {
+            "extracted_content_id": 1,
+            "remove_preamble": True,
+        }
+    ]

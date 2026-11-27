@@ -22,8 +22,14 @@ class FakeIngestionService:
     def ingest_extracted_content(
         self,
         extracted_content_id,
+        remove_preamble=False,
     ):
-        self.calls.append(extracted_content_id)
+        self.calls.append(
+            {
+                "extracted_content_id": extracted_content_id,
+                "remove_preamble": remove_preamble,
+            }
+        )
 
         return {
             "extracted_content_id": extracted_content_id,
@@ -142,7 +148,10 @@ def test_ingest_extracted_content_success(
     assert data["cleanup_warning"] is None
 
     assert ingestion_api_service.calls == [
-        extracted_content["id"]
+        {
+            "extracted_content_id": extracted_content["id"],
+            "remove_preamble": False,
+        }
     ]
 
 

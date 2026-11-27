@@ -1,5 +1,7 @@
+
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.exceptions import BusinessRuleError
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
@@ -19,35 +21,27 @@ class IngestionService:
         qdrant_service=None,
     ):
         self.db = db
-
         self.chunk_repository = ChunkRepository(db)
-
         self.chunking_service = (
-            chunking_service
-            or ChunkingService(db)
+            chunking_service or ChunkingService(db)
         )
-
         self.embedding_service = (
-            embedding_service
-            or EmbeddingService()
+            embedding_service or EmbeddingService()
         )
-
         self.qdrant_service = (
-            qdrant_service
-            or QdrantService()
+            qdrant_service or QdrantService()
         )
 
     def ingest_extracted_content(
         self,
         extracted_content_id: int,
+        remove_preamble: bool = False,
     ) -> dict:
-        # Resolve organization dari relasi dokumen.
         statement = (
             select(Document.organization_id)
             .join(
                 DocumentVersion,
-                DocumentVersion.document_id
-                == Document.id,
+                DocumentVersion.document_id == Document.id,
             )
             .join(
                 ExtractedContent,
@@ -55,8 +49,7 @@ class IngestionService:
                 == DocumentVersion.id,
             )
             .where(
-                ExtractedContent.id
-                == extracted_content_id
+                ExtractedContent.id == extracted_content_id
             )
         )
 
@@ -68,9 +61,9 @@ class IngestionService:
                 "for extracted content."
             )
 
-        # Build chunk baru tanpa menghapus chunk lama.
         new_chunks = self.chunking_service.build_chunks(
-            extracted_content_id
+            extracted_content_id,
+            remove_preamble=remove_preamble,
         )
 
         old_chunks = (
@@ -88,54 +81,70 @@ class IngestionService:
         new_vector_ids = []
 
         try:
-            # Generate embedding dan simpan vector baru.
-            for chunk in new_chunks:
-                vector = self.embedding_service.embed_text(
-                    chunk.content
+            batch_size = settings.embedding_batch_size
+
+            if batch_size < 1:
+                raise BusinessRuleError(
+                    "Embedding batch size must be positive."
                 )
 
-                payload = {
-                    "organization_id": organization_id,
-                    "extracted_content_id": (
-                        chunk.extracted_content_id
-                    ),
-                    "document_version_id": (
-                        chunk.document_version_id
-                    ),
-                    "chunk_index": chunk.chunk_index,
-                    "content": chunk.content,
-                    "locator": chunk.locator,
-                    "page_number": chunk.page_number,
-                }
+            for start in range(0, len(new_chunks), batch_size):
+                batch_chunks = new_chunks[
+                    start:start + batch_size
+                ]
 
-                vector_id = (
-                    self.qdrant_service.upsert_chunk(
-                        vector=vector,
-                        payload=payload,
+                texts = [
+                    chunk.content for chunk in batch_chunks
+                ]
+
+                vectors = self.embedding_service.embed_texts(
+                    texts
+                )
+
+                if len(vectors) != len(batch_chunks):
+                    raise BusinessRuleError(
+                        "Embedding count does not match "
+                        "chunk count."
                     )
-                )
 
-                chunk.vector_id = vector_id
-                new_vector_ids.append(vector_id)
+                for chunk, vector in zip(
+                    batch_chunks,
+                    vectors,
+                ):
+                    payload = {
+                        "organization_id": organization_id,
+                        "extracted_content_id": (
+                            chunk.extracted_content_id
+                        ),
+                        "document_version_id": (
+                            chunk.document_version_id
+                        ),
+                        "chunk_index": chunk.chunk_index,
+                        "content": chunk.content,
+                        "locator": chunk.locator,
+                        "page_number": chunk.page_number,
+                    }
 
-            # Persist chunk baru ke SQLite.
+                    vector_id = (
+                        self.qdrant_service.upsert_chunk(
+                            vector=vector,
+                            payload=payload,
+                        )
+                    )
+
+                    chunk.vector_id = vector_id
+                    new_vector_ids.append(vector_id)
+
             persisted_chunks = (
                 self.chunk_repository
                 .replace_by_extracted_content(
-                    extracted_content_id=(
-                        extracted_content_id
-                    ),
+                    extracted_content_id=extracted_content_id,
                     chunks=new_chunks,
                 )
             )
 
         except Exception as exc:
-            # Compensating action:
-            # hapus vector baru jika proses gagal.
-            self._cleanup_vectors_safely(
-                new_vector_ids
-            )
-
+            self._cleanup_vectors_safely(new_vector_ids)
             self.db.rollback()
 
             if isinstance(exc, BusinessRuleError):
@@ -145,26 +154,20 @@ class IngestionService:
                 "Ingestion process failed."
             ) from exc
 
-        # Setelah SQLite berhasil, hapus vector lama.
         cleanup_warning = None
 
         try:
             self.qdrant_service.delete_vectors(
                 old_vector_ids
             )
-
         except Exception:
-            # Ingestion utama berhasil, tetapi vector lama
-            # mungkin masih tertinggal di Qdrant.
             cleanup_warning = (
                 "New chunks were ingested successfully, "
                 "but old vectors could not be deleted."
             )
 
         return {
-            "extracted_content_id": (
-                extracted_content_id
-            ),
+            "extracted_content_id": extracted_content_id,
             "chunk_count": len(persisted_chunks),
             "vector_count": len(new_vector_ids),
             "status": "completed",
@@ -179,9 +182,6 @@ class IngestionService:
             return
 
         try:
-            self.qdrant_service.delete_vectors(
-                vector_ids
-            )
+            self.qdrant_service.delete_vectors(vector_ids)
         except Exception:
-            # Jangan menutupi error utama ingestion.
             pass

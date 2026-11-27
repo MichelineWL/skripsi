@@ -1,4 +1,10 @@
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -6,6 +12,14 @@ from app.core.database import Base
 
 class Chunk(Base):
     __tablename__ = "chunks"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "extracted_content_id",
+            "chunk_index",
+            name="uq_chunk_extracted_content_index",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     extracted_content_id: Mapped[int] = mapped_column(

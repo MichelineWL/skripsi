@@ -151,6 +151,7 @@ def ingest_extracted_content(
     extracted_content_id: int,
     db: DbSessionDep,
     service: IngestionServiceDep,
+    remove_preamble: bool = False,
 ):
     version_repository = DocumentVersionRepository(db)
     extracted_repository = ExtractedContentRepository(db)
@@ -178,7 +179,8 @@ def ingest_extracted_content(
 
     try:
         return service.ingest_extracted_content(
-            extracted_content_id
+            extracted_content_id,
+            remove_preamble=remove_preamble
         )
 
     except ResourceNotFoundError as exc:

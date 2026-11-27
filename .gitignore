@@ -52,3 +52,5 @@ dist/
 # Temporary files
 tmp/
 temp/
+# Local retrieval evaluation data
+evaluation/

@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_http_client: str = "httpx"
 
+    # Embedding rate control
+    embedding_batch_size: int = 4
+    embedding_tokens_per_minute: int = 24000
+    embedding_retry_max_attempts: int = 5
+
     # Qdrant
     qdrant_path: str = "storage/qdrant"
     qdrant_collection_name: str = "dca_chunks"

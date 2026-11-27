@@ -202,3 +202,19 @@ def test_build_chunks_preserves_chunk_metadata(db_session):
         f"extracted_content:{extracted_content.id}:chunk:0"
     )
     assert chunks[0].vector_id is None
+
+
+def test_build_chunks_normalizes_extraction_whitespace(db_session):
+    extracted_content = create_extracted_content(
+        db_session,
+        content="Kegiatan\n\nOpen\n\nTender\n\nCOMPFEST\n\n16",
+    )
+
+    service = ChunkingService(db_session)
+
+    chunks = service.build_chunks(extracted_content.id)
+
+    assert len(chunks) == 1
+    assert chunks[0].content == (
+        "Kegiatan Open Tender COMPFEST 16"
+    )
