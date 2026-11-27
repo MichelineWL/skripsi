@@ -140,17 +140,20 @@
             <input type="text" id="doc-title" maxlength="255" placeholder="Terisi otomatis dari nama file">
           </label>
           <label>Jenis dokumen
-            <input type="text" id="doc-type" maxlength="100" list="doc-type-options" placeholder="Contoh: timeline">
-            <datalist id="doc-type-options"></datalist>
+            <select id="doc-type"></select>
           </label>
-          <details class="researcher-only label-fields" hidden>
-            <summary>Label periode/divisi/program</summary>
-            <label>Periode <select id="period-select"><option value="">Tidak diisi</option></select></label>
-            <label>Divisi <select id="division-select"><option value="">Tidak diisi</option></select></label>
-            <label>Program <select id="program-select"><option value="">Tidak diisi</option></select></label>
-            <p class="hint" id="upload-context-summary"></p>
-          </details>
+          <label id="doc-type-other-field" hidden>Jenis lainnya
+            <input type="text" id="doc-type-other" maxlength="100" placeholder="Contoh: rundown">
+          </label>
         </div>
+
+        <p class="save-to" id="upload-context-summary"></p>
+        <details class="researcher-only label-fields" hidden>
+          <summary>Ubah label periode/divisi/program</summary>
+          <label>Periode <select id="period-select"><option value="">Tidak diisi</option></select></label>
+          <label>Divisi <select id="division-select"><option value="">Tidak diisi</option></select></label>
+          <label>Program <select id="program-select"><option value="">Tidak diisi</option></select></label>
+        </details>
 
         <div id="existing-doc-fields" class="dialog-fields" hidden>
           <label>Dokumen

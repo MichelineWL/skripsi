@@ -19,7 +19,7 @@ from app.core.exceptions import BusinessRuleError
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "answer-v1"
+PROMPT_VERSION = "answer-v2"
 
 
 class AnswerStatus:
@@ -57,9 +57,15 @@ Aturan:
 4. Jika sumber secara eksplisit menyatakan sesuatu tidak tercatat atau belum
    ada, sampaikan itu apa adanya.
 5. Jawab dalam bahasa Indonesia yang singkat dan jelas.
+6. Jika status bukan "answered", isi "verify_with" dengan pihak atau peran
+   yang TERTULIS di sumber dan relevan untuk memastikan informasi tersebut
+   (misalnya peran, divisi, atau forum), tulis persis seperti di sumber,
+   beserta nomor sumbernya. Jika sumber tidak menyebut pihak mana pun,
+   kosongkan. Jangan menebak pihak yang tidak tertulis.
 
 Balas HANYA dengan JSON:
-{"status": "...", "answer": "...", "citations": [1, 2], "missing": "..."}
+{"status": "...", "answer": "...", "citations": [1, 2], "missing": "...",
+ "verify_with": [{"who": "...", "source": 1}]}
 "missing" berisi informasi yang dicari tetapi tidak ada di sumber (kosongkan
 jika tidak ada)."""
 
@@ -226,6 +232,7 @@ class AnswerService:
                 "status": AnswerStatus.INSUFFICIENT,
                 "answer": NO_EVIDENCE_TEXT,
                 "missing": question,
+                "verify_with": [],
                 "warnings": [],
                 "citations": [],
                 "retrieved": [],
@@ -267,11 +274,16 @@ class AnswerService:
             answer_text = NO_EVIDENCE_TEXT
             status = AnswerStatus.INSUFFICIENT
 
+        verify_with = []
+        if status != AnswerStatus.ANSWERED:
+            verify_with = self._verify_with(data.get("verify_with"), retrieved)
+
         response = {
             "question": question,
             "status": status,
             "answer": answer_text,
             "missing": missing or None,
+            "verify_with": verify_with,
             "warnings": warnings,
             "citations": [retrieved[number - 1] for number in cited_numbers],
             "retrieved": retrieved,
@@ -280,6 +292,34 @@ class AnswerService:
         }
         self._log(response, organization_id, retrieval.get("filters"))
         return response
+
+    @staticmethod
+    def _verify_with(items, retrieved: list[dict]) -> list[dict]:
+        """Pihak untuk verifikasi, hanya jika namanya benar-benar tertulis
+        pada sumber yang dirujuk (DP5: eskalasi tanpa mengarang pihak)."""
+        accepted = []
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            who = str(item.get("who") or "").strip()
+            try:
+                number = int(item.get("source"))
+            except (TypeError, ValueError):
+                continue
+            if not who or not 1 <= number <= len(retrieved):
+                continue
+            source = retrieved[number - 1]
+            if who.lower() not in source["excerpt"].lower():
+                continue
+            if any(existing["who"].lower() == who.lower() for existing in accepted):
+                continue
+            accepted.append({
+                "who": who,
+                "source_number": number,
+                "document_title": source["document_title"],
+                "locator": source["locator"],
+            })
+        return accepted[:4]
 
     @staticmethod
     def _source_view(number: int, result: dict) -> dict:
@@ -312,6 +352,7 @@ class AnswerService:
             "status": response["status"],
             "answer": response["answer"],
             "missing": response["missing"],
+            "verify_with": [v["who"] for v in response.get("verify_with", [])],
             "warnings": response["warnings"],
             "cited": [
                 {"number": c["number"], "document_title": c["document_title"], "locator": c["locator"]}

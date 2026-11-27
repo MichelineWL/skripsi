@@ -148,7 +148,7 @@ def test_every_answer_is_logged(tmp_path):
 
     assert [line["question"] for line in lines] == ["satu", "dua"]
     assert lines[0]["cited"][0]["document_title"] == "D01 Struktur"
-    assert lines[0]["prompt_version"] == "answer-v1"
+    assert lines[0]["prompt_version"] == "answer-v2"
     assert lines[1]["status"] == "insufficient_evidence"
 
 
@@ -241,3 +241,35 @@ def test_gemini_does_not_retry_not_found():
     with pytest.raises(BusinessRuleError, match="Gagal menghubungi"):
         gen.generate("p")
     assert models.calls == 1
+
+
+def test_verify_with_keeps_only_parties_written_in_the_source(tmp_path):
+    source = result(content="Vendor tidak tercatat. Bagian sarana kampus dihubungi melalui Sekretaris.")
+    gen = FakeGenerator({
+        "status": "insufficient_evidence", "answer": "Tidak tercatat.", "citations": [1],
+        "verify_with": [
+            {"who": "Sekretaris", "source": 1},
+            {"who": "sekretaris", "source": 1},      # duplikat
+            {"who": "Pak Budi", "source": 1},        # tidak tertulis: dibuang
+            {"who": "Ketua", "source": 9},           # sumber di luar jangkauan
+            "Finance",                               # format salah
+        ],
+    })
+    out = service([source], gen, tmp_path).answer("Siapa vendor?", organization_id=1)
+
+    assert [v["who"] for v in out["verify_with"]] == ["Sekretaris"]
+    assert out["verify_with"][0]["source_number"] == 1
+    assert out["verify_with"][0]["document_title"] == "D01 Struktur"
+
+
+def test_verify_with_is_ignored_for_answered(tmp_path):
+    gen = FakeGenerator({"status": "answered", "answer": "x", "citations": [1],
+                         "verify_with": [{"who": "Logistik", "source": 1}]})
+    out = service([result()], gen, tmp_path).answer("q", organization_id=1)
+
+    assert out["verify_with"] == []
+
+
+def test_no_evidence_has_empty_verify_with(tmp_path):
+    out = service([], ExplodingGenerator(), tmp_path).answer("q", organization_id=1)
+    assert out["verify_with"] == []

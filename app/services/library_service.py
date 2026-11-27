@@ -73,6 +73,7 @@ class LibraryService:
                 "document_type": doc.document_type,
                 "version_count": len(items),
                 "latest_version": self._version_view(latest) if latest else None,
+                "versions": [self._version_view(v) for v in reversed(items)],
                 "status": self._status(latest, contents, indexed),
             })
         return rows

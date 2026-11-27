@@ -231,6 +231,7 @@
       .map((w) => `<p class="notice notice-warn">${F.escapeHtml(w)}</p>`).join("");
     const missing = data.missing && data.status !== "insufficient_evidence"
       ? `<p class="answer-missing"><strong>Belum ditemukan di dokumen:</strong> ${F.escapeHtml(data.missing)}</p>` : "";
+    const escalate = renderEscalation(data);
     const cited = data.citations.length
       ? `<div class="sources"><h3>Sumber</h3><ol>${renderSources(data.citations)}</ol></div>` : "";
     const rest = others.length
@@ -240,7 +241,22 @@
     return `
       <span class="badge badge-${info.kind}" title="${F.escapeHtml(info.hint)}">${F.escapeHtml(info.label)}</span>
       <div class="answer-text">${F.escapeHtml(data.answer).replace(/\n/g, "<br>")}</div>
-      ${missing}${warnings}${cited}${rest}`;
+      ${missing}${escalate}${warnings}${cited}${rest}`;
+  }
+
+  // DP5: jawaban yang tidak pasti diarahkan ke verifikasi manusia.
+  // Pihak hanya disebut jika tertulis di sumber; selain itu arahan umum.
+  function renderEscalation(data) {
+    if (data.status === "answered") return "";
+    const lead = data.status === "conflict"
+      ? "Pastikan versi yang berlaku"
+      : "Perlu dicek ke manusia";
+    const people = data.verify_with || [];
+    const body = people.length
+      ? `${lead} ke: ${people.map((p) => `<strong>${F.escapeHtml(p.who)}</strong>
+          <span class="src-num" title="${F.escapeHtml(p.document_title)}">[${p.source_number}]</span>`).join(", ")}.`
+      : `${lead}. Dokumen tidak menyebut siapa yang bisa dikonfirmasi, jadi tanyakan ke pengurus periode sebelumnya.`;
+    return `<p class="escalate">${body}</p>`;
   }
 
   function addMessage(kind, html) {
@@ -326,6 +342,8 @@
     pdf: ["PDF", "icon-pdf"], docx: ["W", "icon-docx"], xlsx: ["X", "icon-xlsx"], txt: ["TXT", "icon-txt"],
   };
 
+  const DOWNLOAD_ICON = `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 10 6 6 6-6"/><path d="M4 20h16"/></svg>`;
+
   function fileIcon(extension) {
     const [label, cls] = FILE_ICONS[extension] || ["?", "icon-other"];
     return `<span class="file-icon ${cls}" aria-hidden="true">${label}</span>`;
@@ -346,7 +364,10 @@
   function fileRow(file) {
     const v = file.latest_version;
     const [label, kind] = FILE_STATUS[file.status] || [file.status, "muted"];
-    const versions = file.version_count > 1 ? `<span class="file-versions">${file.version_count} versi</span>` : "";
+    const versions = file.version_count > 1
+      ? `<button type="button" class="file-versions linkish" data-file-action="history" data-document="${file.document_id}"
+           aria-expanded="false">${file.version_count} versi, lihat riwayat</button>`
+      : "";
     const name = v
       ? `<a class="file-name" href="/library/${file.document_id}/file" target="_blank" rel="noopener"
            title="${F.escapeHtml(v.file_name)}">${F.escapeHtml(file.title)}</a>`
@@ -362,9 +383,28 @@
           <button type="button" class="icon-button" data-file-action="version" data-document="${file.document_id}"
             title="Unggah versi baru" aria-label="Unggah versi baru ${F.escapeHtml(file.title)}"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></button>
           ${v ? `<a class="icon-button" href="/library/${file.document_id}/file?download=true"
-            title="Unduh" aria-label="Unduh ${F.escapeHtml(file.title)}"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 10 6 6 6-6"/><path d="M4 20h16"/></svg></a>` : ""}
+            title="Unduh" aria-label="Unduh ${F.escapeHtml(file.title)}">${DOWNLOAD_ICON}</a>` : ""}
         </td>
-      </tr>`;
+      </tr>
+      ${file.version_count > 1 ? historyRows(file) : ""}`;
+  }
+
+  // DR02: bedakan versi terbaru dan versi lama; versi lama tetap bisa dibuka.
+  function historyRows(file) {
+    return (file.versions || []).map((v, i) => `
+      <tr class="history-row" data-history="${file.document_id}" hidden>
+        <td><div class="file-cell history-cell">
+          <span class="version-tag ${i === 0 ? "tag-latest" : "tag-old"}">${i === 0 ? "Terbaru" : "Lama"}</span>
+          <a class="file-name" href="/library/${file.document_id}/file?version_id=${v.id}" target="_blank" rel="noopener">
+            Versi ${v.version_number} · ${F.escapeHtml(v.file_name)}</a></div></td>
+        <td class="col-date">${formatDate(v.uploaded_at)}</td>
+        <td class="col-size">${formatSize(v.size_bytes)}</td>
+        <td class="col-status"></td>
+        <td class="col-actions">
+          <a class="icon-button" href="/library/${file.document_id}/file?version_id=${v.id}&download=true"
+            title="Unduh versi ${v.version_number}" aria-label="Unduh versi ${v.version_number}">${DOWNLOAD_ICON}</a>
+        </td>
+      </tr>`).join("");
   }
 
   async function loadCatalog() {
@@ -420,10 +460,15 @@
   }
 
   function updateUploadContext() {
-    const summary = contextSummary(context());
-    $("upload-context-summary").textContent = summary === "semua dokumen"
-      ? "Tanpa label periode/divisi/program."
-      : `Label: ${summary}.`;
+    const c = context();
+    const parts = [
+      c.program_id && state.names.program.get(c.program_id),
+      c.period_id && `periode ${state.names.period.get(c.period_id)}`,
+      c.division_id && state.names.division.get(c.division_id),
+    ].filter(Boolean);
+    $("upload-context-summary").innerHTML = parts.length
+      ? `Disimpan ke: <strong>${F.escapeHtml(parts.join(" · "))}</strong>`
+      : "Disimpan tanpa label program (tidak terhitung di checklist).";
   }
 
   function onUploadModeChange() {
@@ -450,9 +495,7 @@
     onUploadModeChange();
     if (!state.organizationId) return;
 
-    const types = (state.checklist && state.checklist.required_types) || [];
-    $("doc-type-options").innerHTML = types
-      .map((t) => `<option value="${F.escapeHtml(t.document_type)}">${F.escapeHtml(t.label)}</option>`).join("");
+    fillTypeSelect();
 
     const documents = await api(`/documents/${query({ organization_id: state.organizationId })}`);
     const select = $("existing-doc-select");
@@ -465,6 +508,45 @@
       .map((doc) => `<option value="${doc.id}">${F.escapeHtml(doc.title)}</option>`)
       .join("");
     if (documents.some((doc) => String(doc.id) === current)) select.value = current;
+  }
+
+  // DR02: jenis dokumen dipilih dari daftar acuan checklist agar
+  // kelengkapan dapat dihitung; "Lainnya" untuk dokumen di luar daftar.
+  function requiredTypes() {
+    return (state.checklist && state.checklist.required_types) || [];
+  }
+
+  function typeLabel(documentType) {
+    const found = requiredTypes().find((t) => t.document_type === documentType);
+    return found ? found.label : String(documentType || "").replace(/_/g, " ");
+  }
+
+  function fillTypeSelect() {
+    const select = $("doc-type");
+    const current = select.value;
+    select.innerHTML = `<option value="">Pilih jenis dokumen</option>` +
+      requiredTypes().map((t) => `<option value="${F.escapeHtml(t.document_type)}">${F.escapeHtml(t.label)}</option>`).join("") +
+      `<option value="__other">Lainnya…</option>`;
+    if ([...select.options].some((o) => o.value === current)) select.value = current;
+    onTypeChange();
+  }
+
+  function onTypeChange() {
+    $("doc-type-other-field").hidden = $("doc-type").value !== "__other";
+  }
+
+  function chosenType() {
+    const value = $("doc-type").value;
+    if (value === "__other") return $("doc-type-other").value.trim().toLowerCase().replace(/\s+/g, "_");
+    return value;
+  }
+
+  function checklistMessage(documentType) {
+    const required = requiredTypes().some((t) => t.document_type === documentType);
+    if (!required) return "";
+    if (!context().program_id) return " Belum terhitung di checklist karena tidak berlabel program.";
+    return ` Masuk checklist sebagai <strong>${F.escapeHtml(typeLabel(documentType))}</strong>,
+      dihitung lengkap setelah diperiksa.`;
   }
 
   function titleFromFile(name) {
@@ -487,7 +569,11 @@
     loadUploadView()
       .then(() => {
         if (options.documentId) $("existing-doc-select").value = String(options.documentId);
-        if (options.documentType) $("doc-type").value = options.documentType;
+        if (options.documentType) {
+          fillTypeSelect();
+          $("doc-type").value = options.documentType;
+          onTypeChange();
+        }
       })
       .catch((error) => status($("upload-status"), F.escapeHtml(error.message), "error"));
     if (options.file) {
@@ -522,6 +608,7 @@
 
     let documentId = null;
     let newDocument = null;
+    let documentType = "";
 
     if (uploadMode() === "existing") {
       documentId = Number($("existing-doc-select").value) || null;
@@ -529,10 +616,16 @@
         status($("upload-status"), "Pilih dokumen terlebih dahulu.", "warn");
         return;
       }
+      const existing = state.files.find((f) => f.document_id === documentId);
+      documentType = existing ? existing.document_type : "";
     } else {
       const title = $("doc-title").value.trim() || titleFromFile(file.name);
-      const type = $("doc-type").value.trim() || "lainnya";
-      newDocument = { title, document_type: type };
+      documentType = chosenType();
+      if (!documentType) {
+        status($("upload-status"), "Pilih jenis dokumen terlebih dahulu.", "warn");
+        return;
+      }
+      newDocument = { title, document_type: documentType };
     }
 
     state.uploading = true;
@@ -572,6 +665,7 @@
         refreshReviewCount();
         toast(
           `<strong>${F.escapeHtml(file.name)}</strong> terunggah. Bisa ditanyakan setelah diperiksa peneliti.` +
+            checklistMessage(documentType) +
             (state.researcher ? ` <button type="button" class="linklike" id="toast-review">Periksa sekarang</button>` : ""),
           "ok"
         );
@@ -919,6 +1013,7 @@
       const data = await api(`/checklist/${query({ organization_id: state.organizationId })}`);
       state.checklist = data;
       renderCompleteness(data);
+      fillTypeSelect();
 
       $("checklist-head").innerHTML = `<tr><th scope="col">Program</th>${data.required_types
         .map((t) => `<th scope="col">${F.escapeHtml(t.label)}</th>`)
@@ -1157,9 +1252,18 @@
     $("upload-open").addEventListener("click", () => openUploadDialog());
     $("upload-cancel").addEventListener("click", () => $("upload-dialog").close());
     $("file-input").addEventListener("change", (e) => setUploadFile(e.target.files[0]));
+    $("doc-type").addEventListener("change", onTypeChange);
     $("files-body").addEventListener("click", (event) => {
       const button = event.target.closest("[data-file-action]");
-      if (button) openUploadDialog({ documentId: Number(button.dataset.document) });
+      if (!button) return;
+      if (button.dataset.fileAction === "history") {
+        const open = button.getAttribute("aria-expanded") !== "true";
+        button.setAttribute("aria-expanded", String(open));
+        button.textContent = button.textContent.replace(open ? "lihat riwayat" : "tutup riwayat", open ? "tutup riwayat" : "lihat riwayat");
+        document.querySelectorAll(`[data-history="${button.dataset.document}"]`).forEach((row) => { row.hidden = !open; });
+        return;
+      }
+      openUploadDialog({ documentId: Number(button.dataset.document) });
     });
     $("toast").addEventListener("click", (event) => {
       if (event.target.id !== "toast-review") return;

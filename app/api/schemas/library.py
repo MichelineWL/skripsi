@@ -18,5 +18,7 @@ class LibraryFile(BaseModel):
     document_type: str
     version_count: int
     latest_version: LibraryVersion | None = None
+    # Terbaru lebih dulu.
+    versions: list[LibraryVersion] = []
     # ready | not_indexed | needs_review | rejected | failed | no_file
     status: str

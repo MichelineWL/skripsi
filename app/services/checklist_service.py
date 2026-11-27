@@ -28,6 +28,10 @@ class ChecklistStatus:
 TYPE_LABELS = {"proposal": "Proposal", "sop": "SOP"}
 
 
+def type_label(document_type: str) -> str:
+    return TYPE_LABELS.get(document_type, document_type.replace("_", " ").capitalize())
+
+
 def normalize_type(value: str | None) -> str:
     return (value or "").strip().lower()
 
@@ -89,7 +93,7 @@ class ChecklistService:
                 summary[status] += 1
                 items.append({
                     "document_type": document_type,
-                    "label": TYPE_LABELS.get(document_type, document_type.title()),
+                    "label": type_label(document_type),
                     "status": status,
                     "documents": docs,
                     "exclusion": exclusion,
@@ -108,7 +112,7 @@ class ChecklistService:
 
         return {
             "required_types": [
-                {"document_type": t, "label": TYPE_LABELS.get(t, t.title())}
+                {"document_type": t, "label": type_label(t)}
                 for t in self.required_types
             ],
             "programs": rows,

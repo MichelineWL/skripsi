@@ -34,12 +34,21 @@ class AnswerSource(BaseModel):
     excerpt: str = ""
 
 
+class VerifyWith(BaseModel):
+    who: str
+    source_number: int
+    document_title: str
+    locator: str | None = None
+
+
 class AnswerResponse(BaseModel):
     question: str
     # answered | partial | insufficient_evidence | conflict
     status: str
     answer: str
     missing: str | None = None
+    # Pihak yang tertulis di sumber untuk memastikan informasi (eskalasi).
+    verify_with: list[VerifyWith] = []
     warnings: list[str] = []
     citations: list[AnswerSource]
     retrieved: list[AnswerSource]

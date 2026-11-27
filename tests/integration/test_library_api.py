@@ -115,3 +115,39 @@ def test_download_missing_file_is_404(client, db_session):
 def test_frontend_assets_must_revalidate(client):
     assert client.get("/app.js").headers["cache-control"] == "no-cache"
     assert "cache-control" not in client.get("/health").headers
+
+
+def test_versions_are_listed_newest_first(client, db_session):
+    org = Organization(name="Org")
+    db_session.add(org)
+    db_session.commit()
+    add_doc(db_session, org, "Timeline", "0123456789ab_Timeline.xlsx", versions=3)
+
+    row = client.get("/library/", params={"organization_id": org.id}).json()[0]
+
+    assert [v["version_number"] for v in row["versions"]] == [3, 2, 1]
+    assert row["versions"][0]["id"] == row["latest_version"]["id"]
+
+
+def test_download_specific_old_version(client, db_session, tmp_path):
+    org = Organization(name="Org")
+    db_session.add(org)
+    db_session.commit()
+    doc = Document(organization_id=org.id, title="T", document_type="timeline")
+    db_session.add(doc)
+    db_session.flush()
+    files = []
+    for n in (1, 2):
+        f = tmp_path / f"0123456789ab_Timeline_v{n}.txt"
+        f.write_text(f"versi {n}", encoding="utf-8")
+        v = DocumentVersion(document_id=doc.id, version_number=n, file_path=str(f), file_hash=f"h{n}")
+        db_session.add(v)
+        db_session.flush()
+        files.append(v)
+    db_session.commit()
+
+    old = client.get(f"/library/{doc.id}/file", params={"version_id": files[0].id})
+    latest = client.get(f"/library/{doc.id}/file")
+
+    assert old.content == b"versi 1"
+    assert latest.content == b"versi 2"
