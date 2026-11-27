@@ -1,3 +1,4 @@
+import threading
 from pathlib import Path
 from uuid import uuid4
 
@@ -17,17 +18,38 @@ from app.core.config import settings
 from app.core.exceptions import BusinessRuleError
 
 
+# Qdrant mode lokal mengunci folder penyimpanan: hanya satu klien per
+# folder. Karena itu satu proses server memakai satu klien bersama, dan
+# setiap operasi dijalankan bergantian (permintaan HTTP bisa paralel).
+_shared_clients: dict[str, QdrantClient] = {}
+_shared_lock = threading.RLock()
+
+
+def _shared_client(path: str) -> QdrantClient:
+    with _shared_lock:
+        client = _shared_clients.get(path)
+        if client is None:
+            Path(path).mkdir(parents=True, exist_ok=True)
+            client = QdrantClient(path=path)
+            _shared_clients[path] = client
+        return client
+
+
+def close_shared_clients() -> None:
+    with _shared_lock:
+        for client in _shared_clients.values():
+            client.close()
+        _shared_clients.clear()
+
+
 class QdrantService:
     def __init__(self, client=None):
         if client is not None:
             self.client = client
+            self._shared = False
         else:
-            storage_path = Path(settings.qdrant_path)
-            storage_path.mkdir(parents=True, exist_ok=True)
-
-            self.client = QdrantClient(
-                path=str(storage_path)
-            )
+            self.client = _shared_client(str(Path(settings.qdrant_path)))
+            self._shared = True
 
         self.collection_name = (
             settings.qdrant_collection_name
@@ -37,6 +59,10 @@ class QdrantService:
         self.ensure_collection()
 
     def ensure_collection(self):
+        with _shared_lock:
+            self._ensure_collection()
+
+    def _ensure_collection(self):
         if self.client.collection_exists(
             self.collection_name
         ):
@@ -76,11 +102,12 @@ class QdrantService:
                 payload=payload,
             )
 
-            self.client.upsert(
-                collection_name=self.collection_name,
-                points=[point],
-                wait=True,
-            )
+            with _shared_lock:
+                self.client.upsert(
+                    collection_name=self.collection_name,
+                    points=[point],
+                    wait=True,
+                )
 
             return point_id
 
@@ -100,13 +127,14 @@ class QdrantService:
             return
 
         try:
-            self.client.delete(
-                collection_name=self.collection_name,
-                points_selector=PointIdsList(
-                    points=vector_ids,
-                ),
-                wait=True,
-            )
+            with _shared_lock:
+                self.client.delete(
+                    collection_name=self.collection_name,
+                    points_selector=PointIdsList(
+                        points=vector_ids,
+                    ),
+                    wait=True,
+                )
 
         except Exception as exc:
             raise BusinessRuleError(
@@ -174,13 +202,14 @@ class QdrantService:
         query_filter = Filter(must=conditions) if conditions else None
 
         try:
-            response = self.client.query_points(
-                collection_name=self.collection_name,
-                query=query_vector,
-                limit=limit,
-                query_filter=query_filter,
-                with_payload=True,
-            )
+            with _shared_lock:
+                response = self.client.query_points(
+                    collection_name=self.collection_name,
+                    query=query_vector,
+                    limit=limit,
+                    query_filter=query_filter,
+                    with_payload=True,
+                )
 
             return response.points
 
@@ -190,4 +219,6 @@ class QdrantService:
             ) from exc
 
     def close(self) -> None:
-        self.client.close()
+        # Klien bersama tetap terbuka selama server hidup.
+        if not self._shared:
+            self.client.close()

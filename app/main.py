@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -19,7 +20,17 @@ from app.api.routes.checklist import router as checklist_router
 from app.api.routes.answers import router as answers_router
 from app.api.routes.library import router as library_router
 
+@asynccontextmanager
+async def lifespan(_app):
+    yield
+    # Lepaskan kunci folder Qdrant lokal saat server berhenti.
+    from app.services.qdrant_service import close_shared_clients
+
+    close_shared_clients()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title=settings.app_name,
     description="Research prototype for organizational knowledge continuity.",
     version="0.1.0",
