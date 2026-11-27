@@ -15,7 +15,6 @@
     names: { period: new Map(), division: new Map(), program: new Map() },
     catalogLoadedFor: null,
     asking: false,
-    researcher: false,
     uploading: false,
     // Konten hasil unggahan terakhir (untuk tombol "Review teks ini").
     lastUploadedContentId: null,
@@ -161,7 +160,7 @@
 
     if (docsVisible()) loadDocsView();
     closeReview(true);
-    if (state.researcher) refreshReviewCount();
+    refreshReviewCount();
     if (!$("view-review").hidden) loadReviewQueue();
   }
 
@@ -369,7 +368,7 @@
            aria-expanded="false">${file.version_count} versi, lihat riwayat</button>`
       : "";
     const name = v
-      ? `<a class="file-name" href="/library/${file.document_id}/file" target="_blank" rel="noopener"
+      ? `<a class="file-name" href="/library/${file.document_id}/file" data-preview="${file.document_id}"
            title="${F.escapeHtml(v.file_name)}">${F.escapeHtml(file.title)}</a>`
       : `<span class="file-name">${F.escapeHtml(file.title)}</span>`;
     return `
@@ -395,7 +394,8 @@
       <tr class="history-row" data-history="${file.document_id}" hidden>
         <td><div class="file-cell history-cell">
           <span class="version-tag ${i === 0 ? "tag-latest" : "tag-old"}">${i === 0 ? "Terbaru" : "Lama"}</span>
-          <a class="file-name" href="/library/${file.document_id}/file?version_id=${v.id}" target="_blank" rel="noopener">
+          <a class="file-name" href="/library/${file.document_id}/file?version_id=${v.id}"
+            data-preview="${file.document_id}" data-version="${v.id}" data-version-label="${i === 0 ? "terbaru" : "lama"}">
             Versi ${v.version_number} · ${F.escapeHtml(v.file_name)}</a></div></td>
         <td class="col-date">${formatDate(v.uploaded_at)}</td>
         <td class="col-size">${formatSize(v.size_bytes)}</td>
@@ -451,6 +451,37 @@
       ${pending.length ? `<p class="completeness-line">Menunggu pemeriksaan: ${pending
         .map((label) => `<span class="chip">${F.escapeHtml(label)}</span>`).join(" ")}</p>` : ""}`;
     box.hidden = false;
+  }
+
+  // ---------- pratinjau ----------
+
+  async function openPreview(documentId, versionId, versionLabel) {
+    const file = state.files.find((f) => f.document_id === documentId);
+    const version = file && (versionId
+      ? file.versions.find((v) => v.id === versionId)
+      : file.latest_version);
+    $("preview-title").textContent = file ? file.title : "Dokumen";
+    $("preview-sub").textContent = version
+      ? `${version.file_name} · versi ${version.version_number}${versionLabel === "lama" ? " (versi lama)" : ""}`
+      : "";
+    const body = $("preview-body");
+    body.innerHTML = `<div class="thinking"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> Membuka dokumen…</div>`;
+    $("preview-dialog").showModal();
+
+    try {
+      const data = await api(`/library/${documentId}/preview${query({ version_id: versionId || undefined })}`);
+      $("preview-download").href = data.download_url;
+      if (data.kind === "pdf") {
+        body.innerHTML = `<iframe class="preview-frame" title="Pratinjau ${F.escapeHtml(data.file_name)}"
+          src="${F.escapeHtml(data.file_url)}"></iframe>`;
+      } else if (data.kind === "html") {
+        body.innerHTML = data.html; // HTML disusun dan di-escape oleh server
+      } else {
+        body.innerHTML = `<p class="pv-note">Pratinjau tidak tersedia untuk jenis file ini. Gunakan tombol Unduh.</p>`;
+      }
+    } catch (error) {
+      body.innerHTML = `<p class="notice notice-error">${F.escapeHtml(error.message)}</p>`;
+    }
   }
 
   // ---------- unggah ----------
@@ -666,7 +697,7 @@
         toast(
           `<strong>${F.escapeHtml(file.name)}</strong> terunggah. Bisa ditanyakan setelah diperiksa peneliti.` +
             checklistMessage(documentType) +
-            (state.researcher ? ` <button type="button" class="linklike" id="toast-review">Periksa sekarang</button>` : ""),
+            ` <button type="button" class="linklike" id="toast-review">Periksa sekarang</button>`,
           "ok"
         );
       }
@@ -1195,7 +1226,6 @@
         break;
       case "review":
         $("review-filter").value = "needs_review";
-        setResearcherMode(true);
         showTab("review");
         break;
       case "label":
@@ -1226,15 +1256,6 @@
     if (name === "review") loadReviewQueue();
   }
 
-  function setResearcherMode(on) {
-    state.researcher = on;
-    $("researcher-mode").checked = on;
-    remember("dca.researcher", on ? "1" : "");
-    document.querySelectorAll(".researcher-only").forEach((node) => { node.hidden = !on; });
-    if (on && state.organizationId) refreshReviewCount();
-    if (!on && !$("view-review").hidden) showTab("docs");
-  }
-
   function wrap(fn) {
     return (...args) =>
       Promise.resolve(fn(...args)).catch((error) => showGlobal(error.message));
@@ -1243,17 +1264,25 @@
   document.addEventListener("DOMContentLoaded", () => {
     $("tab-ask").addEventListener("click", () => showTab("ask"));
     $("tab-docs").addEventListener("click", () => showTab("docs"));
-    $("researcher-mode").addEventListener("change", (e) => setResearcherMode(e.target.checked));
-    setResearcherMode(recall("dca.researcher") === "1");
     document.querySelectorAll('input[name="upload-mode"]').forEach((radio) =>
       radio.addEventListener("change", onUploadModeChange)
     );
     $("upload-form").addEventListener("submit", runUpload);
     $("upload-open").addEventListener("click", () => openUploadDialog());
+    $("preview-close").addEventListener("click", () => $("preview-dialog").close());
+    $("preview-dialog").addEventListener("click", (event) => {
+      if (event.target === $("preview-dialog")) $("preview-dialog").close(); // klik di luar
+    });
     $("upload-cancel").addEventListener("click", () => $("upload-dialog").close());
     $("file-input").addEventListener("change", (e) => setUploadFile(e.target.files[0]));
     $("doc-type").addEventListener("change", onTypeChange);
     $("files-body").addEventListener("click", (event) => {
+      const link = event.target.closest("[data-preview]");
+      if (link) {
+        event.preventDefault();
+        openPreview(Number(link.dataset.preview), Number(link.dataset.version) || null, link.dataset.versionLabel);
+        return;
+      }
       const button = event.target.closest("[data-file-action]");
       if (!button) return;
       if (button.dataset.fileAction === "history") {

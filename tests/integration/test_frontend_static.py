@@ -21,13 +21,13 @@ def test_api_routes_take_precedence_over_static_mount():
     assert client.get("/health").json() == {"status": "healthy"}
 
 
-def test_index_has_two_main_pages_and_hidden_review():
+def test_index_has_chat_documents_and_review_pages():
     html = client.get("/").text
 
     assert 'id="tab-ask"' in html and 'id="tab-docs"' in html
     assert 'id="ask-form"' in html
-    # Review hanya muncul di mode peneliti.
-    assert 'id="tab-review"' in html and "researcher-only" in html
+    # Pemeriksaan adalah menu biasa, tanpa mode peneliti.
+    assert 'id="tab-review"' in html and "researcher" not in html
     assert 'id="tab-search"' not in html
 
 
@@ -46,7 +46,7 @@ def test_documents_page_is_a_file_list_with_upload_dialog():
 
     assert 'id="files-body"' in html and 'id="drop-zone"' in html
     assert '<dialog id="upload-dialog"' in html and 'id="upload-open"' in html
-    # Label program hanya untuk peneliti, tersembunyi di dalam dialog unggah.
+    # Label program ada di dalam dialog unggah (bisa diubah, terisi otomatis).
     dialog = html[html.index('<dialog id="upload-dialog"'):html.index("</dialog>", html.index('<dialog id="upload-dialog"'))]
-    assert 'id="program-select"' in dialog and "researcher-only" in dialog
+    assert 'id="program-select"' in dialog
     assert 'id="view-catalog"' not in html

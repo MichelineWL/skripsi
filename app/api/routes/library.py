@@ -7,6 +7,7 @@ from app.api.schemas.library import LibraryFile
 from app.core.dependencies import get_library_service
 from app.core.exceptions import ResourceNotFoundError
 from app.services.library_service import LibraryService
+from app.services.preview_service import build_preview
 
 
 router = APIRouter(prefix="/library", tags=["Library"])
@@ -37,3 +38,25 @@ def download_file(
         filename=name,
         content_disposition_type="attachment" if download else "inline",
     )
+
+
+@router.get("/{document_id}/preview")
+def preview_file(
+    document_id: int,
+    service: LibraryServiceDep,
+    version_id: Annotated[int | None, Query(gt=0)] = None,
+):
+    try:
+        path, name = service.file_for_version(document_id, version_id)
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    preview = build_preview(path)
+    query = f"?version_id={version_id}" if version_id else ""
+    return {
+        "file_name": name,
+        "kind": preview["kind"],  # pdf | html | unsupported
+        "html": preview["html"],
+        "file_url": f"/library/{document_id}/file{query}",
+        "download_url": f"/library/{document_id}/file{query}{'&' if query else '?'}download=true",
+    }

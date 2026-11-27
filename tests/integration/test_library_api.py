@@ -151,3 +151,22 @@ def test_download_specific_old_version(client, db_session, tmp_path):
 
     assert old.content == b"versi 1"
     assert latest.content == b"versi 2"
+
+
+def test_preview_endpoint_returns_html_and_links(client, db_session, tmp_path):
+    org = Organization(name="Org")
+    db_session.add(org)
+    db_session.commit()
+    stored = tmp_path / "0123456789ab_Catatan.txt"
+    stored.write_text("isi catatan", encoding="utf-8")
+    doc, version = add_doc(db_session, org, "Catatan", stored)
+
+    body = client.get(f"/library/{doc.id}/preview").json()
+
+    assert body["kind"] == "html" and "isi catatan" in body["html"]
+    assert body["file_name"] == "Catatan.txt"
+    assert body["download_url"] == f"/library/{doc.id}/file?download=true"
+
+    pinned = client.get(f"/library/{doc.id}/preview", params={"version_id": version.id}).json()
+    assert pinned["file_url"] == f"/library/{doc.id}/file?version_id={version.id}"
+    assert client.get("/library/999/preview").status_code == 404
