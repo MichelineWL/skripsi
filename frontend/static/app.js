@@ -314,12 +314,12 @@
   // ---------- dokumen (daftar file) ----------
 
   const FILE_STATUS = {
-    ready: ["Siap ditanya", "ok", "✓"],
-    not_indexed: ["Disetujui, belum diproses", "info", "•"],
-    needs_review: ["Menunggu pemeriksaan", "warn", "⏳"],
-    rejected: ["Ditolak", "error", "✕"],
-    failed: ["Gagal dibaca", "error", "!"],
-    no_file: ["Belum ada file", "muted", "–"],
+    ready: ["Siap ditanya", "ok"],
+    not_indexed: ["Disetujui, belum diproses", "info"],
+    needs_review: ["Menunggu pemeriksaan", "warn"],
+    rejected: ["Ditolak", "error"],
+    failed: ["Gagal dibaca", "error"],
+    no_file: ["Belum ada file", "muted"],
   };
 
   const FILE_ICONS = {
@@ -345,7 +345,7 @@
 
   function fileRow(file) {
     const v = file.latest_version;
-    const [label, kind, mark] = FILE_STATUS[file.status] || [file.status, "muted", "•"];
+    const [label, kind] = FILE_STATUS[file.status] || [file.status, "muted"];
     const versions = file.version_count > 1 ? `<span class="file-versions">${file.version_count} versi</span>` : "";
     const name = v
       ? `<a class="file-name" href="/library/${file.document_id}/file" target="_blank" rel="noopener"
@@ -357,12 +357,12 @@
         <td class="col-date">${formatDate(v && v.uploaded_at)}</td>
         <td class="col-size">${formatSize(v && v.size_bytes)}</td>
         <td class="col-status"><span class="file-status status-${kind}" title="${F.escapeHtml(label)}">
-          <span aria-hidden="true">${mark}</span> ${F.escapeHtml(label)}</span></td>
+          <span class="dot" aria-hidden="true"></span>${F.escapeHtml(label)}</span></td>
         <td class="col-actions">
           <button type="button" class="icon-button" data-file-action="version" data-document="${file.document_id}"
-            title="Unggah versi baru" aria-label="Unggah versi baru ${F.escapeHtml(file.title)}">⬆</button>
+            title="Unggah versi baru" aria-label="Unggah versi baru ${F.escapeHtml(file.title)}"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></button>
           ${v ? `<a class="icon-button" href="/library/${file.document_id}/file?download=true"
-            title="Unduh" aria-label="Unduh ${F.escapeHtml(file.title)}">⬇</a>` : ""}
+            title="Unduh" aria-label="Unduh ${F.escapeHtml(file.title)}"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 10 6 6 6-6"/><path d="M4 20h16"/></svg></a>` : ""}
         </td>
       </tr>`;
   }
@@ -926,7 +926,7 @@
 
       if (!data.programs.length) {
         $("checklist-body").innerHTML = "";
-        status($("checklist-status"), "Belum ada program. Program dibuat lewat API (/docs → Programs).", "warn");
+        status($("checklist-status"), "Belum ada program. Program dibuat lewat API (/docs, bagian Programs).", "warn");
       } else {
         const s = data.summary;
         const total = Object.values(s).reduce((a, b) => a + b, 0);

@@ -452,3 +452,12 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
   .col-date, .col-size { display: none; }
   .file-status { white-space: normal; }
 }
+
+/* ---------- Ikon garis (tanpa emoji) ---------- */
+.ico { flex: none; vertical-align: middle; }
+.primary { display: inline-flex; align-items: center; gap: 6px; }
+.new-chat { display: flex; align-items: center; gap: 8px; }
+.send { display: grid; place-items: center; }
+.files-empty-icon, .file-drop-icon { color: var(--muted); }
+.file-status { display: inline-flex; align-items: center; gap: 6px; }
+.file-status .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
