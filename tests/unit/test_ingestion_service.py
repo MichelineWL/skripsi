@@ -186,6 +186,7 @@ def ingestion_dependencies(monkeypatch):
         chunking_service=chunking_service,
         embedding_service=embedding_service,
         qdrant_service=qdrant_service,
+        knowledge_notes=lambda version_id: [],
     )
 
     return {
@@ -318,6 +319,7 @@ def test_ingestion_rolls_back_when_vector_storage_fails(
         chunking_service=dependencies["chunking"],
         embedding_service=dependencies["embedding"],
         qdrant_service=dependencies["qdrant"],
+        knowledge_notes=lambda version_id: [],
     )
 
     with pytest.raises(BusinessRuleError):
@@ -419,3 +421,20 @@ def test_ingestion_requires_approved_review(
         ingestion_dependencies["service"].ingest_extracted_content(1)
 
     assert ingestion_dependencies["embedding"].calls == []
+
+
+def test_reviewer_notes_are_appended_after_document_chunks(ingestion_dependencies):
+    deps = ingestion_dependencies
+    deps["embedding"].vectors = [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6], [0.7, 0.8, 0.9]]
+    deps["service"].knowledge_notes = lambda version_id: [
+        {"content": "Catatan pemeriksa: alasan target 400", "locator": "Catatan pemeriksa, pertanyaan 1"},
+    ]
+
+    result = deps["service"].ingest_extracted_content(1)
+
+    persisted = deps["repository"].persisted_chunks
+    assert result["chunk_count"] == 3
+    assert persisted[2].chunk_index == 2
+    assert persisted[2].locator == "Catatan pemeriksa, pertanyaan 1"
+    assert persisted[2].page_number is None
+    assert "alasan target 400" in deps["embedding"].calls[2]

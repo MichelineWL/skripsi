@@ -4,12 +4,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.api.schemas.reviews import (
     ApproveRequest,
+    CompleteRequest,
+    CompleteResponse,
+    InterviewView,
     RejectRequest,
     ReviewDetail,
     ReviewSummary,
 )
-from app.core.dependencies import get_review_service
+from app.core.dependencies import get_interview_service, get_review_service
 from app.core.exceptions import BusinessRuleError, ResourceNotFoundError
+from app.services.interview_service import InterviewService
 from app.services.review_service import ReviewService
 
 
@@ -19,6 +23,7 @@ router = APIRouter(
 )
 
 ReviewServiceDep = Annotated[ReviewService, Depends(get_review_service)]
+InterviewServiceDep = Annotated[InterviewService, Depends(get_interview_service)]
 
 
 def _handle(call):
@@ -71,5 +76,28 @@ def reject(
             extracted_content_id,
             reviewer=payload.reviewer,
             note=payload.note,
+        )
+    )
+
+
+@router.post("/{extracted_content_id}/interview", response_model=InterviewView)
+def start_interview(extracted_content_id: int, service: InterviewServiceDep):
+    """Tiga pertanyaan tentang hal yang belum tertulis di dokumen."""
+    return _handle(lambda: service.start(extracted_content_id))
+
+
+@router.post("/{extracted_content_id}/complete", response_model=CompleteResponse)
+def complete_review(
+    extracted_content_id: int,
+    payload: CompleteRequest,
+    service: InterviewServiceDep,
+):
+    """Simpan jawaban, setujui dokumen, lalu masukkan ke pencarian."""
+    return _handle(
+        lambda: service.complete(
+            extracted_content_id,
+            reviewer=payload.reviewer,
+            answers={a.question_id: a.answer for a in payload.answers},
+            extra_info=payload.extra_info,
         )
     )

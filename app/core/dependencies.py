@@ -114,3 +114,15 @@ def get_library_service(
     from app.services.library_service import LibraryService
 
     return LibraryService(db)
+
+
+def get_interview_service(
+    db: Annotated[Session, Depends(get_db)],
+):
+    from app.services.interview_service import InterviewService
+
+    service = InterviewService(db)
+    try:
+        yield service
+    finally:
+        service.close()

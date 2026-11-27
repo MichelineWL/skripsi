@@ -18,7 +18,7 @@
     uploading: false,
     // Konten hasil unggahan terakhir (untuk tombol "Review teks ini").
     lastUploadedContentId: null,
-    review: { detail: null, baseline: "", busy: false },
+    review: { detail: null, interview: null, busy: false },
     checklist: null,
     pendingExclusion: null,
     files: [],
@@ -464,13 +464,15 @@
     $("preview-sub").textContent = version
       ? `${version.file_name} · versi ${version.version_number}${versionLabel === "lama" ? " (versi lama)" : ""}`
       : "";
-    const body = $("preview-body");
-    body.innerHTML = `<div class="thinking"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> Membuka dokumen…</div>`;
     $("preview-dialog").showModal();
+    const data = await renderPreviewInto($("preview-body"), documentId, versionId);
+    if (data) $("preview-download").href = data.download_url;
+  }
 
+  async function renderPreviewInto(body, documentId, versionId) {
+    body.innerHTML = `<div class="thinking"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> Membuka dokumen…</div>`;
     try {
       const data = await api(`/library/${documentId}/preview${query({ version_id: versionId || undefined })}`);
-      $("preview-download").href = data.download_url;
       if (data.kind === "pdf") {
         body.innerHTML = `<iframe class="preview-frame" title="Pratinjau ${F.escapeHtml(data.file_name)}"
           src="${F.escapeHtml(data.file_url)}"></iframe>`;
@@ -479,8 +481,10 @@
       } else {
         body.innerHTML = `<p class="pv-note">Pratinjau tidak tersedia untuk jenis file ini. Gunakan tombol Unduh.</p>`;
       }
+      return data;
     } catch (error) {
       body.innerHTML = `<p class="notice notice-error">${F.escapeHtml(error.message)}</p>`;
+      return null;
     }
   }
 
@@ -709,17 +713,17 @@
     }
   }
 
-  // ---------- review ekstraksi ----------
+  // ---------- pemeriksaan (tanya-jawab pengetahuan) ----------
 
   const REVIEW_LABELS = {
-    needs_review: ["perlu review", "warn"],
-    approved: ["disetujui", "ok"],
-    rejected: ["ditolak", "error"],
+    needs_review: ["Perlu diperiksa", "warn"],
+    approved: ["Sudah diperiksa", "ok"],
+    rejected: ["Bermasalah", "error"],
   };
 
   const ACTION_LABELS = {
-    approve: "menyetujui",
-    reject: "menolak",
+    approve: "memeriksa dan menyetujui",
+    reject: "menandai bermasalah",
     correct: "mengoreksi teks",
     unpublish: "menarik dari pencarian",
     migrate: "migrasi sistem",
@@ -728,7 +732,7 @@
 
   function reviewBadge(value) {
     const [label, kind] = REVIEW_LABELS[value] || [value || "—", "muted"];
-    return `<span class="badge badge-${kind}">${F.escapeHtml(label)}</span>`;
+    return `<span class="file-status status-${kind}"><span class="dot" aria-hidden="true"></span>${F.escapeHtml(label)}</span>`;
   }
 
   function formatDateTime(value) {
@@ -747,7 +751,7 @@
       const badge = $("review-count");
       badge.textContent = String(queue.length);
       badge.hidden = queue.length === 0;
-      badge.title = `${queue.length} teks menunggu review`;
+      badge.title = `${queue.length} dokumen menunggu pemeriksaan`;
     } catch (_) {
       /* lencana hanya pelengkap */
     }
@@ -757,224 +761,173 @@
     if (!state.organizationId) return;
     const filter = $("review-filter").value;
     const body = $("review-body");
-    status($("review-status"), "Memuat antrean review…", "info");
+    status($("review-status"), "");
 
     try {
       const items = await api(`/reviews/${query({ organization_id: state.organizationId, status: filter })}`);
-      body.innerHTML = "";
-
       if (!items.length) {
-        const empty = filter === "needs_review"
-          ? "Tidak ada teks yang menunggu review."
-          : "Tidak ada teks dengan status ini.";
-        status($("review-status"), empty, filter === "needs_review" ? "" : "warn");
+        body.innerHTML = "";
+        status($("review-status"), filter === "needs_review"
+          ? "Semua dokumen sudah diperiksa."
+          : "Tidak ada dokumen dengan status ini.", "");
         return;
       }
-
-      status($("review-status"), `${items.length} teks hasil ekstraksi.`, "");
-      const selected = state.review.detail && state.review.detail.id;
-      body.innerHTML = items
-        .map(
-          (item) => `
-          <tr${item.id === selected ? ' class="selected"' : ""}>
-            <th scope="row">${F.escapeHtml(item.document_title)}
-              <div class="meta"><span class="chip chip-muted">${F.escapeHtml(item.document_type)}</span>
-              <span class="chip chip-muted" title="Metode ekstraksi">${F.escapeHtml(item.extraction_method)}</span>
-              <span class="chip chip-muted">${item.character_count.toLocaleString("id-ID")} karakter</span>
-              ${item.has_correction ? '<span class="chip">dikoreksi</span>' : ""}</div>
-            </th>
-            <td>v${item.version_number}</td>
-            <td>${reviewBadge(item.review_status)}</td>
-            <td>${item.chunk_count ? `${item.chunk_count} potongan` : '<span class="missing" title="Belum masuk indeks pencarian">belum</span>'}</td>
-            <td>${item.reviewed_by ? `${F.escapeHtml(item.reviewed_by)}<br><small>${F.escapeHtml(formatDateTime(item.reviewed_at))}</small>` : "—"}</td>
-            <td><button type="button" class="secondary" data-review-id="${item.id}">Buka</button></td>
-          </tr>`
-        )
-        .join("");
+      body.innerHTML = items.map((item) => `
+        <li class="review-item">
+          <div class="review-item-main">
+            <strong>${F.escapeHtml(item.document_title)}</strong>
+            <span class="hint">Versi ${item.version_number} · diunggah ${F.escapeHtml(formatDate(item.created_at))}
+              ${item.reviewed_by ? ` · diperiksa ${F.escapeHtml(item.reviewed_by)}` : ""}</span>
+          </div>
+          ${reviewBadge(item.review_status)}
+          <button type="button" class="${item.review_status === "needs_review" ? "primary" : "secondary"}"
+            data-review-id="${item.id}">${item.review_status === "needs_review" ? "Periksa" : "Buka"}</button>
+        </li>`).join("");
     } catch (error) {
       status($("review-status"), F.escapeHtml(error.message), "error");
     }
   }
 
   function reviewIsDirty() {
-    const detail = state.review.detail;
-    return Boolean(detail) && $("review-text").value !== state.review.baseline;
-  }
-
-  function updateDirty() {
-    const dirty = reviewIsDirty();
-    const detail = state.review.detail;
-    $("review-dirty").hidden = !dirty;
-    if (!detail) return;
-
-    // Teks yang sudah disetujui hanya perlu disimpan ulang bila dikoreksi.
-    const approved = detail.review_status === "approved";
-    $("approve-button").hidden = approved && !dirty;
-    $("approve-button").textContent = dirty
-      ? (approved ? "Simpan koreksi & setujui ulang" : "Simpan koreksi & setujui")
-      : "Setujui";
+    if (!state.review.detail) return false;
+    return [...document.querySelectorAll("#review-form textarea")].some((box) => box.value !== (box.dataset.saved || ""));
   }
 
   function closeReview(force) {
-    if (!force && reviewIsDirty() && !window.confirm("Perubahan teks belum disimpan. Tetap tutup?")) return false;
+    if (!force && reviewIsDirty() && !window.confirm("Jawaban belum disimpan. Tetap kembali?")) return false;
     state.review.detail = null;
     $("review-detail").hidden = true;
-    document.querySelectorAll("#review-body tr.selected").forEach((row) => row.classList.remove("selected"));
+    $("review-list-view").hidden = false;
     return true;
   }
 
-  function structureHint(method) {
-    if (method === "pypdf-paged") return "Satu bagian per halaman PDF. Penanda batas halaman menentukan nomor halaman, jadi jangan dihapus atau ditambah.";
-    if (method === "openpyxl-rows") return "Satu bagian per sheet. Baris pertama adalah nama sheet; setiap baris diawali nomor baris lalu tab. Ubah isi sel saja.";
-    if (method === "python-docx-blocks") return "Satu blok per paragraf/baris tabel, dipisah baris kosong. Jangan menambah atau menghapus baris kosong pemisah.";
-    return "Teks polos tanpa penanda lokasi.";
+  function onCorrectChange() {
+    const wrong = document.querySelector('input[name="review-correct"]:checked').value === "no";
+    $("review-problem").hidden = !wrong;
+    $("review-questions-step").hidden = wrong;
+    $("review-extra-step").hidden = wrong;
+    $("review-submit").textContent = wrong ? "Tandai bermasalah" : saveLabel();
+    $("review-submit").classList.toggle("danger", wrong);
   }
 
-  function renderReview(detail) {
-    state.review.detail = detail;
-    const editable = F.toEditable(detail.reviewed_content ?? detail.content);
-    state.review.baseline = editable;
+  function saveLabel() {
+    const detail = state.review.detail;
+    return detail && detail.review_status === "approved" ? "Simpan perubahan" : "Simpan dan jadikan siap ditanya";
+  }
 
-    $("review-detail-title").textContent = detail.document_title;
-    $("review-detail-meta").innerHTML = [
-      `<span class="chip chip-muted">${F.escapeHtml(detail.document_type)}</span>`,
-      `<span class="chip chip-muted">versi ${detail.version_number}</span>`,
-      `<span class="chip chip-muted">metode <code>${F.escapeHtml(detail.extraction_method)}</code></span>`,
-      reviewBadge(detail.review_status),
-      detail.chunk_count
-        ? `<span class="badge badge-info">${detail.chunk_count} potongan di pencarian</span>`
-        : `<span class="badge badge-muted">belum di pencarian</span>`,
-    ].join(" ");
+  function renderQuestions(interview) {
+    const box = $("review-questions");
+    box.innerHTML = interview.questions.map((q) => `
+      <label class="question">
+        <span>${F.escapeHtml(q.text)}</span>
+        <textarea rows="2" maxlength="5000" data-question-id="${q.id}"
+          data-saved="${F.escapeHtml(q.answer)}">${F.escapeHtml(q.answer)}</textarea>
+      </label>`).join("");
+    $("review-extra").value = interview.extra_info || "";
+    $("review-extra").dataset.saved = interview.extra_info || "";
+    $("review-questions-hint").textContent = interview.generated_by === "template"
+      ? "Model AI sedang tidak tersedia, jadi ini pertanyaan umum. Jawab sebisanya, boleh dikosongkan."
+      : "Pertanyaan ini dibuat sistem dari isi dokumen. Jawab sebisanya, boleh dikosongkan.";
+  }
 
-    $("review-warnings").innerHTML = detail.warnings.length
-      ? `<div class="notice notice-warn"><strong>Perlu diperhatikan:</strong><ul>${detail.warnings
-          .map((w) => `<li>${F.escapeHtml(w)}</li>`)
-          .join("")}</ul></div>`
-      : `<div class="notice">Tidak ada masalah kualitas yang terdeteksi otomatis. Tetap baca sekilas sebelum menyetujui.</div>`;
-
-    $("review-structure-hint").textContent = structureHint(detail.extraction_method);
-    $("review-text").value = editable;
-    $("review-raw").textContent = F.toEditable(detail.content);
-    $("review-raw-wrap").hidden = detail.reviewed_content === null;
-    $("review-reset").hidden = detail.reviewed_content === null;
-    $("review-note").value = "";
-
-    const approved = detail.review_status === "approved";
-    $("reject-button").hidden = detail.review_status === "rejected";
-    $("publish-button").hidden = !approved;
-    $("publish-button").textContent = detail.chunk_count ? "Indeks ulang" : "Masukkan ke pencarian";
-
+  function renderReviewHistory(detail) {
     $("review-history").innerHTML = detail.history.length
-      ? detail.history
-          .map(
-            (h) => `<li><strong>${F.escapeHtml(h.reviewer)}</strong> ${F.escapeHtml(ACTION_LABELS[h.action] || h.action)}
-              · ${F.escapeHtml(formatDateTime(h.created_at))}${h.note ? ` — ${F.escapeHtml(h.note)}` : ""}</li>`
-          )
-          .join("")
-      : '<li class="empty">Belum ada tindakan.</li>';
-
-    updateDirty();
-    $("review-detail").hidden = false;
-    document.querySelectorAll("#review-body tr").forEach((row) => {
-      const button = row.querySelector("[data-review-id]");
-      row.classList.toggle("selected", Boolean(button) && Number(button.dataset.reviewId) === detail.id);
-    });
+      ? detail.history.map((h) => `<li><strong>${F.escapeHtml(h.reviewer)}</strong>
+          ${F.escapeHtml(ACTION_LABELS[h.action] || h.action)} · ${F.escapeHtml(formatDateTime(h.created_at))}
+          ${h.note ? ` · ${F.escapeHtml(h.note)}` : ""}</li>`).join("")
+      : '<li class="empty">Belum ada.</li>';
   }
 
   async function openReview(id) {
     if (state.review.detail && state.review.detail.id !== id && !closeReview(false)) return;
     status($("review-action-status"), "");
     try {
-      renderReview(await api(`/reviews/${id}`));
-      $("review-detail").scrollIntoView({ behavior: "smooth", block: "start" });
+      const detail = await api(`/reviews/${id}`);
+      state.review.detail = detail;
+      $("review-detail-title").textContent = detail.document_title;
+      $("review-detail-meta").innerHTML =
+        `Versi ${detail.version_number} · ${F.escapeHtml(typeLabel(detail.document_type))} · ${reviewBadge(detail.review_status)}`;
+      document.querySelector('input[name="review-correct"][value="yes"]').checked = true;
+      $("review-note").value = "";
+      onCorrectChange();
+      renderReviewHistory(detail);
+      $("review-list-view").hidden = true;
+      $("review-detail").hidden = false;
+      window.scrollTo({ top: 0 });
+
+      renderPreviewInto($("review-preview"), detail.document_id, detail.document_version_id);
+
+      $("review-questions").innerHTML = `<div class="thinking"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        Sistem sedang membaca dokumen dan menyiapkan pertanyaan…</div>`;
+      $("review-submit").disabled = true;
+      const interview = await api(`/reviews/${id}/interview`, { method: "POST" });
+      if (!state.review.detail || state.review.detail.id !== id) return;
+      state.review.interview = interview;
+      renderQuestions(interview);
     } catch (error) {
-      status($("review-status"), F.escapeHtml(error.message), "error");
+      status($("review-action-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      $("review-submit").disabled = false;
     }
   }
 
-  function setReviewBusy(busy) {
-    state.review.busy = busy;
-    ["approve-button", "reject-button", "publish-button", "review-close"].forEach((id) => ($(id).disabled = busy));
-  }
-
-  async function reviewAction(kind) {
+  async function submitReview(event) {
+    event.preventDefault();
     const detail = state.review.detail;
     if (!detail || state.review.busy) return;
 
     const reviewer = reviewerName();
     if (!reviewer) {
-      status($("review-action-status"), "Isi nama reviewer di bagian atas terlebih dahulu.", "warn");
+      status($("review-action-status"), "Isi nama pemeriksa terlebih dahulu.", "warn");
       $("reviewer-name").focus();
       return;
     }
     remember("dca.reviewer", reviewer);
+    const wrong = document.querySelector('input[name="review-correct"]:checked').value === "no";
 
-    const note = $("review-note").value.trim();
     let path;
     let payload;
-
-    if (kind === "reject") {
+    if (wrong) {
+      const note = $("review-note").value.trim();
       if (!note) {
-        status($("review-action-status"), "Tulis alasan penolakan di kolom catatan.", "warn");
+        status($("review-action-status"), "Tulis apa yang salah supaya bisa diperbaiki.", "warn");
         $("review-note").focus();
         return;
       }
-      if (detail.chunk_count && !window.confirm(`Menolak akan menarik ${detail.chunk_count} potongan dari pencarian. Lanjutkan?`)) return;
       path = `/reviews/${detail.id}/reject`;
       payload = { reviewer, note };
     } else {
-      const text = F.fromEditable($("review-text").value);
-      const current = detail.reviewed_content ?? detail.content;
-      if (text !== current && detail.chunk_count &&
-          !window.confirm("Teks ini sudah ada di pencarian. Mengoreksinya akan menarik potongan lama; kamu perlu memasukkannya lagi. Lanjutkan?")) return;
-      path = `/reviews/${detail.id}/approve`;
-      payload = { reviewer, note: note || null, corrected_content: text !== current ? text : null };
+      path = `/reviews/${detail.id}/complete`;
+      payload = {
+        reviewer,
+        answers: [...document.querySelectorAll("[data-question-id]")].map((box) => ({
+          question_id: Number(box.dataset.questionId),
+          answer: box.value.trim(),
+        })),
+        extra_info: $("review-extra").value.trim() || null,
+      };
     }
 
-    setReviewBusy(true);
-    status($("review-action-status"), "Menyimpan…", "info");
+    state.review.busy = true;
+    $("review-submit").disabled = true;
+    status($("review-action-status"),
+      `<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> ${wrong ? "Menyimpan…" : "Menyimpan dan memasukkan ke pencarian…"}`, "info");
     try {
-      const updated = await api(path, { method: "POST", body: JSON.stringify(payload) });
-      renderReview(updated);
-      let message = kind === "reject" ? "Teks ditolak dan tidak akan muncul di pencarian." : "Teks disetujui.";
-      if (kind !== "reject" && !updated.chunk_count) message += " Klik “Masukkan ke pencarian” agar bisa dicari.";
-      if (updated.cleanup_warning) message += ` Catatan: ${updated.cleanup_warning}`;
-      status($("review-action-status"), F.escapeHtml(message), updated.cleanup_warning ? "warn" : "");
+      await api(path, { method: "POST", body: JSON.stringify(payload) });
+      document.querySelectorAll("#review-form textarea").forEach((box) => { box.dataset.saved = box.value; });
+      status($("review-action-status"), "");
       state.catalogLoadedFor = null;
-      loadReviewQueue();
       refreshReviewCount();
-    } catch (error) {
-      status($("review-action-status"), F.escapeHtml(error.message), "error");
-    } finally {
-      setReviewBusy(false);
-    }
-  }
-
-  async function publishReviewed() {
-    const detail = state.review.detail;
-    if (!detail || state.review.busy) return;
-    if (reviewIsDirty()) {
-      status($("review-action-status"), "Ada perubahan teks yang belum disimpan. Setujui dulu koreksinya.", "warn");
-      return;
-    }
-
-    setReviewBusy(true);
-    status($("review-action-status"), "Memotong teks dan membuat embedding… (dokumen panjang bisa memakan beberapa menit)", "info");
-    try {
-      const result = await api(
-        `/documents/${detail.document_id}/versions/${detail.document_version_id}/extracted-contents/${detail.id}/ingest`,
-        { method: "POST" }
-      );
-      renderReview(await api(`/reviews/${detail.id}`));
-      let message = `Selesai: ${result.chunk_count} potongan masuk ke indeks pencarian.`;
-      if (result.cleanup_warning) message += ` Catatan: ${result.cleanup_warning}`;
-      status($("review-action-status"), F.escapeHtml(message), result.cleanup_warning ? "warn" : "");
-      state.catalogLoadedFor = null;
+      closeReview(true);
       loadReviewQueue();
+      toast(wrong
+        ? `<strong>${F.escapeHtml(detail.document_title)}</strong> ditandai bermasalah.`
+        : `<strong>${F.escapeHtml(detail.document_title)}</strong> sudah diperiksa dan siap ditanya.`, wrong ? "warn" : "ok");
     } catch (error) {
       status($("review-action-status"), `Gagal: ${F.escapeHtml(error.message)}`, "error");
     } finally {
-      setReviewBusy(false);
+      state.review.busy = false;
+      $("review-submit").disabled = false;
     }
   }
 
@@ -1341,15 +1294,10 @@
       if (button) openReview(Number(button.dataset.reviewId));
     });
     $("review-close").addEventListener("click", () => closeReview(false));
-    $("review-text").addEventListener("input", updateDirty);
-    $("review-reset").addEventListener("click", () => {
-      if (!state.review.detail) return;
-      $("review-text").value = F.toEditable(state.review.detail.content);
-      updateDirty();
-    });
-    $("approve-button").addEventListener("click", () => reviewAction("approve"));
-    $("reject-button").addEventListener("click", () => reviewAction("reject"));
-    $("publish-button").addEventListener("click", publishReviewed);
+    $("review-form").addEventListener("submit", submitReview);
+    document.querySelectorAll('input[name="review-correct"]').forEach((radio) =>
+      radio.addEventListener("change", onCorrectChange)
+    );
     $("reviewer-name").value = recall("dca.reviewer") || "";
     window.addEventListener("beforeunload", (event) => {
       if (reviewIsDirty()) event.preventDefault();

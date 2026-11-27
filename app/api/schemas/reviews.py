@@ -43,6 +43,41 @@ class ApproveRequest(BaseModel):
     corrected_content: str | None = None
 
 
+class InterviewQuestion(BaseModel):
+    id: int
+    order: int
+    text: str
+    answer: str = ""
+
+
+class InterviewView(BaseModel):
+    interview_id: int
+    status: str
+    # model | template | None (pertanyaan dibuat sebelumnya)
+    generated_by: str | None = None
+    questions: list[InterviewQuestion]
+    extra_info: str = ""
+
+
+class InterviewAnswer(BaseModel):
+    question_id: int
+    answer: str = Field(default="", max_length=5000)
+
+
+class CompleteRequest(BaseModel):
+    reviewer: str = Field(min_length=1, max_length=100)
+    answers: list[InterviewAnswer] = []
+    extra_info: str | None = Field(default=None, max_length=5000)
+
+
+class CompleteResponse(BaseModel):
+    extracted_content_id: int
+    answered: int
+    chunk_count: int
+    status: str
+    interview: InterviewView
+
+
 class RejectRequest(BaseModel):
     reviewer: str = Field(min_length=1, max_length=100)
     note: str = Field(min_length=1, max_length=2000)

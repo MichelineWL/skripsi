@@ -503,3 +503,35 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
 .pv-text { white-space: pre-wrap; background: #fff; padding: 24px; border: 1px solid var(--border); border-radius: 4px; max-width: 860px; margin: 0 auto; }
 .pv-note { color: var(--muted); font-size: 0.85rem; }
 @media (max-width: 800px) { .pv-doc { padding: 20px; } .preview-body { padding: 12px; } }
+
+/* ---------- Pemeriksaan ---------- */
+.page-lead { color: var(--muted); margin: -6px 0 16px; }
+.filter-picker select { width: auto; }
+.review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.review-item { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius); }
+.review-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.review-item-main .hint { margin: 0; }
+.review-page { max-width: 1280px; }
+.review-detail .detail-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.detail-name h2 { font-size: 1.2rem; margin: 0; }
+.detail-name .hint { margin: 2px 0 0; }
+.review-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 20px; align-items: start; }
+.review-preview { height: calc(100vh - 150px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.review-preview .pv-doc { padding: 28px 32px; }
+.review-form { display: grid; gap: 14px; }
+.step { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 14px 16px; margin: 0; }
+.step[hidden] { display: none; }
+.step legend { font-weight: 600; padding: 0 6px; }
+.step .hint { margin: 0 0 8px; }
+.choice { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.question { display: grid; gap: 6px; margin-bottom: 12px; font-size: 0.92rem; }
+.question span { font-weight: 500; }
+.reviewer-field { display: grid; gap: 4px; font-size: 0.88rem; color: var(--muted); }
+.form-actions { display: flex; justify-content: flex-end; }
+.primary.danger { background: var(--err); }
+.history-wrap summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+@media (max-width: 960px) {
+  .review-grid { grid-template-columns: 1fr; }
+  .review-preview { height: 50vh; }
+}

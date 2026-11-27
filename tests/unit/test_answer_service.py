@@ -148,7 +148,7 @@ def test_every_answer_is_logged(tmp_path):
 
     assert [line["question"] for line in lines] == ["satu", "dua"]
     assert lines[0]["cited"][0]["document_title"] == "D01 Struktur"
-    assert lines[0]["prompt_version"] == "answer-v2"
+    assert lines[0]["prompt_version"] == "answer-v3"
     assert lines[1]["status"] == "insufficient_evidence"
 
 

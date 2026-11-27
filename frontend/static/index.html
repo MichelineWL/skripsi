@@ -186,75 +186,78 @@
       </form>
     </dialog>
 
-    <section id="view-review" class="page" role="tabpanel" aria-labelledby="tab-review" hidden>
-      <div class="panel review-toolbar">
-        <label>Nama reviewer
-          <input type="text" id="reviewer-name" maxlength="100" placeholder="Nama kamu (dicatat di riwayat)">
-        </label>
-        <label>Tampilkan
-          <select id="review-filter">
-            <option value="needs_review" selected>Perlu review</option>
-            <option value="approved">Disetujui</option>
-            <option value="rejected">Ditolak</option>
-            <option value="">Semua</option>
-          </select>
-        </label>
-      </div>
-      <p class="disclaimer">Hanya teks yang <strong>disetujui</strong> yang boleh masuk pencarian. Teks asli dari parser tidak
-        pernah diubah; koreksi kamu disimpan terpisah dan tercatat di riwayat.</p>
-
-      <div id="review-status" aria-live="polite"></div>
-      <div class="table-wrap">
-        <table class="catalog">
-          <thead>
-            <tr>
-              <th scope="col">Dokumen</th>
-              <th scope="col">Versi</th>
-              <th scope="col">Status</th>
-              <th scope="col">Di pencarian</th>
-              <th scope="col">Diperiksa</th>
-              <th scope="col"><span class="sr-only">Aksi</span></th>
-            </tr>
-          </thead>
-          <tbody id="review-body"></tbody>
-        </table>
+    <section id="view-review" class="page review-page" role="tabpanel" aria-labelledby="tab-review" hidden>
+      <div id="review-list-view">
+        <div class="files-header">
+          <h2 class="page-title">Pemeriksaan</h2>
+          <label class="filter-picker"><span class="sr-only">Tampilkan</span>
+            <select id="review-filter">
+              <option value="needs_review" selected>Perlu diperiksa</option>
+              <option value="approved">Sudah diperiksa</option>
+              <option value="rejected">Bermasalah</option>
+              <option value="">Semua</option>
+            </select>
+          </label>
+        </div>
+        <p class="page-lead">Pastikan isi dokumen benar, lalu bantu lengkapi info yang belum tertulis.
+          Setelah disimpan, dokumen bisa ditanyakan ke chatbot.</p>
+        <div id="review-status" aria-live="polite"></div>
+        <ul id="review-body" class="review-list"></ul>
       </div>
 
-      <section id="review-detail" class="panel review-detail" hidden aria-labelledby="review-detail-title">
+      <section id="review-detail" class="review-detail" hidden aria-labelledby="review-detail-title">
         <div class="detail-head">
-          <div>
-            <h2 id="review-detail-title" class="panel-title"></h2>
-            <div id="review-detail-meta" class="meta"></div>
+          <button type="button" id="review-close" class="secondary">Kembali</button>
+          <div class="detail-name">
+            <h2 id="review-detail-title"></h2>
+            <div id="review-detail-meta" class="hint"></div>
           </div>
-          <button type="button" id="review-close" class="secondary">Tutup</button>
         </div>
 
-        <div id="review-warnings"></div>
+        <div class="review-grid">
+          <div id="review-preview" class="review-preview preview-body"></div>
 
-        <label for="review-text" class="panel-title">Teks yang akan dipakai untuk pencarian</label>
-        <p class="hint" id="review-structure-hint"></p>
-        <textarea id="review-text" rows="16" spellcheck="false"></textarea>
-        <p class="hint"><span id="review-dirty" hidden><strong>Ada perubahan yang belum disimpan.</strong> </span>
-          <button type="button" id="review-reset" class="linklike">Kembalikan ke teks asli parser</button></p>
+          <form id="review-form" class="review-form">
+            <fieldset class="step">
+              <legend>1. Apakah isi dokumen ini sudah benar?</legend>
+              <label class="choice"><input type="radio" name="review-correct" value="yes" checked> Ya, sudah benar</label>
+              <label class="choice"><input type="radio" name="review-correct" value="no"> Ada yang salah atau tidak lengkap</label>
+              <div id="review-problem" hidden>
+                <label>Apa yang salah?
+                  <textarea id="review-note" rows="3" maxlength="2000"
+                    placeholder="Contoh: ini versi lama, atau tabelnya terpotong"></textarea>
+                </label>
+                <p class="hint">Dokumen akan ditandai bermasalah dan tidak dipakai chatbot sampai diperbaiki.</p>
+              </div>
+            </fieldset>
 
-        <details id="review-raw-wrap" class="excerpt" hidden>
-          <summary>Lihat teks asli parser (sebelum koreksi)</summary>
-          <pre id="review-raw" class="preview"></pre>
-        </details>
+            <fieldset class="step" id="review-questions-step">
+              <legend>2. Bantu lengkapi informasinya</legend>
+              <p class="hint" id="review-questions-hint">Jawab sebisanya. Boleh dikosongkan kalau tidak tahu.</p>
+              <div id="review-questions"></div>
+            </fieldset>
 
-        <label class="note-field">Catatan (wajib jika menolak)
-          <input type="text" id="review-note" maxlength="2000" placeholder="Contoh: tabel halaman 4 terpotong, sudah diperbaiki">
-        </label>
+            <fieldset class="step" id="review-extra-step">
+              <legend>3. Ada info lain yang mau ditambahkan?</legend>
+              <textarea id="review-extra" rows="3" maxlength="5000"
+                placeholder="Misalnya tips, kendala yang pernah terjadi, atau hal yang sering ditanyakan"></textarea>
+            </fieldset>
 
-        <div class="search-options">
-          <button type="button" id="reject-button" class="danger">Tolak</button>
-          <button type="button" id="approve-button" class="primary">Setujui</button>
-          <button type="button" id="publish-button" class="primary" hidden>Masukkan ke pencarian</button>
+            <label class="reviewer-field">Nama pemeriksa
+              <input type="text" id="reviewer-name" maxlength="100" placeholder="Nama atau jabatanmu">
+            </label>
+
+            <div class="form-actions">
+              <button type="submit" id="review-submit" class="primary">Simpan dan jadikan siap ditanya</button>
+            </div>
+            <div id="review-action-status" aria-live="polite"></div>
+
+            <details class="history-wrap">
+              <summary>Riwayat pemeriksaan</summary>
+              <ol id="review-history" class="history"></ol>
+            </details>
+          </form>
         </div>
-        <div id="review-action-status" aria-live="polite"></div>
-
-        <h3 class="panel-title history-title">Riwayat</h3>
-        <ol id="review-history" class="history"></ol>
       </section>
     </section>
   </main>

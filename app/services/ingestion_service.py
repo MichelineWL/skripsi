@@ -3,6 +3,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.exceptions import BusinessRuleError
+from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
 from app.models.extracted_content import ExtractedContent, ReviewStatus
@@ -19,8 +20,11 @@ class IngestionService:
         chunking_service=None,
         embedding_service=None,
         qdrant_service=None,
+        knowledge_notes=None,
     ):
         self.db = db
+        # Sumber catatan pemeriksa per versi dokumen (bisa diganti saat tes).
+        self.knowledge_notes = knowledge_notes
         self.chunk_repository = ChunkRepository(db)
         self.chunking_service = (
             chunking_service or ChunkingService(db)
@@ -79,6 +83,9 @@ class IngestionService:
             extracted_content_id,
             remove_preamble=remove_preamble,
         )
+
+        # Jawaban pemeriksaan ikut dicari, dengan label "Catatan pemeriksa".
+        new_chunks.extend(self._knowledge_chunks(new_chunks))
 
         old_chunks = (
             self.chunk_repository.get_by_extracted_content(
@@ -187,6 +194,27 @@ class IngestionService:
             "status": "completed",
             "cleanup_warning": cleanup_warning,
         }
+
+    def _knowledge_chunks(self, document_chunks: list[Chunk]) -> list[Chunk]:
+        if not document_chunks:
+            return []
+        first = document_chunks[0]
+        if self.knowledge_notes is None:
+            from app.services.interview_service import InterviewService
+
+            self.knowledge_notes = InterviewService(self.db).knowledge_chunks_for_version
+        notes = self.knowledge_notes(first.document_version_id)
+        return [
+            Chunk(
+                extracted_content_id=first.extracted_content_id,
+                document_version_id=first.document_version_id,
+                chunk_index=len(document_chunks) + offset,
+                content=note["content"],
+                page_number=None,
+                locator=note["locator"],
+            )
+            for offset, note in enumerate(notes)
+        ]
 
     def _cleanup_vectors_safely(
         self,

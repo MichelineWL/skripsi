@@ -19,7 +19,7 @@ from app.core.exceptions import BusinessRuleError
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "answer-v2"
+PROMPT_VERSION = "answer-v3"
 
 
 class AnswerStatus:
@@ -57,7 +57,11 @@ Aturan:
 4. Jika sumber secara eksplisit menyatakan sesuatu tidak tercatat atau belum
    ada, sampaikan itu apa adanya.
 5. Jawab dalam bahasa Indonesia yang singkat dan jelas.
-6. Jika status bukan "answered", isi "verify_with" dengan pihak atau peran
+6. Sumber yang bagiannya berlabel "Catatan pemeriksa" adalah keterangan
+   tambahan dari manusia yang memeriksa dokumen, bukan isi dokumen asli.
+   Jika kamu memakainya, katakan bahwa informasi itu berasal dari catatan
+   pemeriksa.
+7. Jika status bukan "answered", isi "verify_with" dengan pihak atau peran
    yang TERTULIS di sumber dan relevan untuk memastikan informasi tersebut
    (misalnya peran, divisi, atau forum), tulis persis seperti di sumber,
    beserta nomor sumbernya. Jika sumber tidak menyebut pihak mana pun,
@@ -140,7 +144,8 @@ RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
 class GeminiAnswerGenerator:
-    def __init__(self, client=None, model: str | None = None, sleep=time.sleep):
+    def __init__(self, client=None, model: str | None = None, sleep=time.sleep,
+                 system_instruction: str | None = None, max_attempts: int | None = None):
         if client is None:
             if not settings.gemini_api_key:
                 raise BusinessRuleError("Gemini API key is not configured.")
@@ -150,8 +155,9 @@ class GeminiAnswerGenerator:
 
         self.client = client
         self.model = model or settings.gemini_answer_model
-        self.max_attempts = max(1, settings.answer_retry_max_attempts)
+        self.max_attempts = max(1, max_attempts or settings.answer_retry_max_attempts)
         self._sleep = sleep
+        self.system_instruction = system_instruction or SYSTEM_INSTRUCTION
 
     def generate(self, prompt: str) -> str:
         for attempt in range(1, self.max_attempts + 1):
@@ -160,7 +166,7 @@ class GeminiAnswerGenerator:
                     model=self.model,
                     contents=prompt,
                     config={
-                        "system_instruction": SYSTEM_INSTRUCTION,
+                        "system_instruction": self.system_instruction,
                         "temperature": 0,
                         "response_mime_type": "application/json",
                     },

@@ -50,3 +50,11 @@ def test_documents_page_is_a_file_list_with_upload_dialog():
     dialog = html[html.index('<dialog id="upload-dialog"'):html.index("</dialog>", html.index('<dialog id="upload-dialog"'))]
     assert 'id="program-select"' in dialog
     assert 'id="view-catalog"' not in html
+
+
+def test_review_page_is_question_based_not_chunk_editor():
+    html = client.get("/").text
+
+    assert 'id="review-form"' in html and 'id="review-questions"' in html
+    assert 'name="review-correct"' in html and 'id="review-extra"' in html
+    assert 'id="review-text"' not in html and 'id="publish-button"' not in html
