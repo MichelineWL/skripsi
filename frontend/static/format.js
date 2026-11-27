@@ -105,9 +105,21 @@
     return String(text ?? "").replace(/\r\n/g, "\n").split(BOUNDARY_PATTERN).join("\f");
   }
 
+  // Status jawaban chat (DR06): label untuk pengguna awam.
+  const ANSWER_STATUS = {
+    answered: { label: "Terjawab dari dokumen", kind: "ok", hint: "Semua bagian jawaban didukung sumber." },
+    partial: { label: "Terjawab sebagian", kind: "warn", hint: "Sebagian informasi tidak ada atau tidak bersumber." },
+    insufficient_evidence: { label: "Tidak ada di dokumen", kind: "muted", hint: "Dokumen yang tersedia tidak memuat jawabannya." },
+    conflict: { label: "Sumber bertentangan", kind: "error", hint: "Dokumen memberi informasi berbeda; periksa sumbernya." },
+  };
+
+  function answerStatus(value) {
+    return ANSWER_STATUS[value] || { label: "Status tidak dikenal", kind: "muted", hint: "" };
+  }
+
   const api = {
     parseLocator, formatLocator, escapeHtml, queryTerms, highlight, formatScore,
-    toEditable, fromEditable, BOUNDARY,
+    toEditable, fromEditable, BOUNDARY, answerStatus,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

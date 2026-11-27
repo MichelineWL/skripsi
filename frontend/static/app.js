@@ -14,7 +14,8 @@
     // Nama untuk semua periode/divisi/program organisasi (untuk katalog).
     names: { period: new Map(), division: new Map(), program: new Map() },
     catalogLoadedFor: null,
-    searching: false,
+    asking: false,
+    researcher: false,
     uploading: false,
     // Konten hasil unggahan terakhir (untuk tombol "Review teks ini").
     lastUploadedContentId: null,
@@ -138,7 +139,7 @@
     state.organizationId = organizationId;
     state.catalogLoadedFor = null;
     remember("dca.organizationId", organizationId);
-    clearResults();
+    clearChat();
 
     const scope = query({ organization_id: organizationId });
     const [periods, divisions, programs] = await Promise.all([
@@ -157,12 +158,10 @@
     fillSelect($("period-select"), periods, "Semua periode", null);
     refreshDependentSelects();
 
-    if (!$("view-catalog").hidden) loadCatalog();
-    if (!$("view-upload").hidden) loadUploadView();
+    if (docsVisible()) loadDocsView();
     closeReview(true);
-    refreshReviewCount();
+    if (state.researcher) refreshReviewCount();
     if (!$("view-review").hidden) loadReviewQueue();
-    if (!$("view-checklist").hidden) loadChecklist();
   }
 
   // Divisi bergantung pada periode; program pada periode dan divisi.
@@ -186,107 +185,107 @@
   function onContextChange() {
     refreshDependentSelects();
     state.catalogLoadedFor = null;
-    clearResults();
-    if (!$("view-catalog").hidden) loadCatalog();
-    if (!$("view-upload").hidden) updateUploadContext();
-    if (!$("view-checklist").hidden) loadChecklist();
+    if (docsVisible()) {
+      loadCatalog();
+      updateUploadContext();
+      loadChecklist();
+    }
   }
 
-  // ---------- pencarian ----------
-
-  function clearResults() {
-    $("results").innerHTML = "";
-    status($("search-status"), "");
-  }
+  // ---------- tanya (chat) ----------
 
   function contextSummary(filters) {
     const parts = [];
     if (filters.period_id) parts.push(`periode ${state.names.period.get(filters.period_id) || filters.period_id}`);
     if (filters.division_id) parts.push(`divisi ${state.names.division.get(filters.division_id) || filters.division_id}`);
     if (filters.program_id) parts.push(`program ${state.names.program.get(filters.program_id) || filters.program_id}`);
-    if (filters.latest_versions_only) parts.push("versi terbaru saja");
-    return parts.length ? parts.join(" · ") : "seluruh dokumen organisasi";
+    return parts.length ? parts.join(" · ") : "semua dokumen";
   }
 
-  function sourceContext(source) {
-    return [source.period_name, source.division_name, source.program_name]
-      .filter(Boolean)
-      .map((name) => `<span class="chip">${F.escapeHtml(name)}</span>`)
-      .join("");
+  function clearChat() {
+    $("chat-log").querySelectorAll(".msg").forEach((node) => node.remove());
+    $("chat-empty").hidden = false;
   }
 
-  function renderResult(result, rank, terms) {
-    const source = result.source || {};
-    const versionBadge = source.is_latest_version
-      ? `<span class="badge badge-ok">versi ${source.version_number} · terbaru</span>`
-      : `<span class="badge badge-warn" title="Ada versi yang lebih baru untuk dokumen ini">versi ${source.version_number} · bukan terbaru</span>`;
+  function sourceLine(source) {
+    const parts = [`<strong>${F.escapeHtml(source.document_title)}</strong>`];
+    if (source.locator) parts.push(F.escapeHtml(F.formatLocator(source.locator)));
+    if (!source.is_latest_version) {
+      parts.push(`<span class="badge badge-warn">versi ${source.version_number}, bukan terbaru</span>`);
+    }
+    return parts.join(" · ");
+  }
+
+  function renderSources(sources) {
+    return sources.map((source) => `
+      <li>
+        <details class="excerpt">
+          <summary><span class="src-num">[${source.number}]</span> ${sourceLine(source)}</summary>
+          <p>${F.escapeHtml(source.excerpt)}</p>
+        </details>
+      </li>`).join("");
+  }
+
+  function renderAnswer(data, filters) {
+    const info = F.answerStatus(data.status);
+    const others = data.retrieved.filter(
+      (r) => !data.citations.some((c) => c.number === r.number)
+    );
+    const warnings = (data.warnings || [])
+      .map((w) => `<p class="notice notice-warn">${F.escapeHtml(w)}</p>`).join("");
+    const missing = data.missing && data.status !== "insufficient_evidence"
+      ? `<p class="missing"><strong>Belum ditemukan di dokumen:</strong> ${F.escapeHtml(data.missing)}</p>` : "";
+    const cited = data.citations.length
+      ? `<div class="sources"><h3>Sumber</h3><ol>${renderSources(data.citations)}</ol></div>` : "";
+    const rest = others.length
+      ? `<details class="others"><summary>Potongan lain yang dibaca sistem (${others.length})</summary>
+           <ol>${renderSources(others)}</ol></details>` : "";
 
     return `
-      <li class="result">
-        <div class="result-head">
-          <span class="rank" aria-label="Peringkat">${rank}</span>
-          <div class="result-title">
-            <h3>${F.escapeHtml(source.document_title || "Dokumen tanpa judul")}</h3>
-            <div class="meta">
-              <span class="locator">${F.escapeHtml(F.formatLocator(result.locator))}</span>
-              <span class="chip chip-muted">${F.escapeHtml(source.document_type || "—")}</span>
-              ${versionBadge}
-              ${sourceContext(source)}
-            </div>
-          </div>
-          <span class="score" title="Skor kemiripan kosinus antara pertanyaan dan potongan ini">
-            <small>kemiripan</small>${F.formatScore(result.score)}
-          </span>
-        </div>
-        <details class="excerpt" ${rank === 1 ? "open" : ""}>
-          <summary>Tampilkan potongan dokumen</summary>
-          <p>${F.highlight(result.content, terms)}</p>
-          <p class="trace">Jejak sumber: <code>${F.escapeHtml(result.locator || "—")}</code></p>
-        </details>
-      </li>`;
+      <span class="badge badge-${info.kind}" title="${F.escapeHtml(info.hint)}">${F.escapeHtml(info.label)}</span>
+      <div class="answer-text">${F.escapeHtml(data.answer).replace(/\n/g, "<br>")}</div>
+      ${missing}${warnings}${cited}${rest}
+      <p class="hint">Dicari di: ${F.escapeHtml(contextSummary(filters))}</p>`;
   }
 
-  async function runSearch(event) {
-    event.preventDefault();
-    if (state.searching || !state.organizationId) return;
+  function addMessage(kind, html) {
+    $("chat-empty").hidden = true;
+    const node = document.createElement("div");
+    node.className = `msg msg-${kind}`;
+    node.innerHTML = html;
+    $("chat-log").appendChild(node);
+    node.scrollIntoView({ block: "end" });
+    return node;
+  }
 
-    const text = $("query-input").value.trim();
+  async function runAsk(event) {
+    event.preventDefault();
+    if (state.asking || !state.organizationId) return;
+
+    const text = $("question-input").value.trim();
     if (!text) return;
 
-    const payload = {
-      query: text,
-      organization_id: state.organizationId,
-      limit: Number($("limit-select").value),
-      latest_versions_only: $("latest-only").checked,
-      ...context(),
-    };
+    const filters = context();
+    const payload = { question: text, organization_id: state.organizationId, ...filters };
 
-    state.searching = true;
-    $("search-button").disabled = true;
-    $("results").innerHTML = "";
-    status($("search-status"), "Mencari potongan dokumen yang relevan…", "info");
+    state.asking = true;
+    $("ask-button").disabled = true;
+    $("question-input").value = "";
+    addMessage("user", F.escapeHtml(text).replace(/\n/g, "<br>"));
+    const reply = addMessage("bot", `<span class="typing">Membaca dokumen…</span>`);
 
     try {
-      const data = await api("/retrieval/search", { method: "POST", body: JSON.stringify(payload) });
-      const filters = data.filters || payload;
-      const terms = F.queryTerms(text);
-
-      let message = `${data.result_count} potongan ditemukan dalam <strong>${F.escapeHtml(contextSummary(filters))}</strong>.`;
-      if (data.result_count === 0) {
-        message = `Tidak ada potongan dokumen dalam <strong>${F.escapeHtml(contextSummary(filters))}</strong>. ` +
-          "Coba longgarkan filter konteks atau ubah kata kunci.";
-      }
-      if (data.excluded_count > 0) {
-        message += ` ${data.excluded_count} hasil disembunyikan karena sumbernya tidak dapat dilacak atau teksnya belum/tidak lagi disetujui.`;
-      }
-      status($("search-status"), message, data.result_count === 0 ? "warn" : "");
-
-      $("results").innerHTML = data.results.map((r, i) => renderResult(r, i + 1, terms)).join("");
+      const data = await api("/answers/", { method: "POST", body: JSON.stringify(payload) });
+      reply.innerHTML = renderAnswer(data, filters);
     } catch (error) {
-      status($("search-status"), F.escapeHtml(error.message), "error");
+      reply.classList.add("msg-error");
+      reply.innerHTML = `<span class="badge badge-error">Gagal</span>
+        <div class="answer-text">${F.escapeHtml(error.message)}</div>`;
+      $("question-input").value = text;
     } finally {
-      state.searching = false;
-      $("search-button").disabled = false;
+      state.asking = false;
+      $("ask-button").disabled = false;
+      $("question-input").focus();
     }
   }
 
@@ -917,7 +916,7 @@
     refreshDependentSelects();
     $("program-select").value = String(program.program_id);
     state.catalogLoadedFor = null;
-    clearResults();
+    clearChat();
   }
 
   function prefillUpload(programId, documentType) {
@@ -926,7 +925,7 @@
     setContext(program);
     document.querySelector('input[name="upload-mode"][value="new"]').checked = true;
     $("doc-type").value = documentType;
-    showTab("upload");
+    openUpload();
     $("doc-title").focus();
   }
 
@@ -1030,13 +1029,14 @@
         break;
       case "upload-version":
         document.querySelector('input[name="upload-mode"][value="existing"]').checked = true;
-        showTab("upload");
+        openUpload();
         loadUploadView().then(() => {
           $("existing-doc-select").value = button.dataset.document;
         });
         break;
       case "review":
         $("review-filter").value = "needs_review";
+        setResearcherMode(true);
         showTab("review");
         break;
       case "label":
@@ -1047,17 +1047,41 @@
 
   // ---------- navigasi ----------
 
+  function docsVisible() {
+    return !$("view-docs").hidden;
+  }
+
+  function loadDocsView() {
+    loadCatalog();
+    loadChecklist();
+    wrap(loadUploadView)();
+  }
+
   function showTab(name) {
-    ["search", "catalog", "checklist", "upload", "review"].forEach((tab) => {
+    ["ask", "docs", "review"].forEach((tab) => {
       const active = tab === name;
       $(`tab-${tab}`).setAttribute("aria-selected", String(active));
       $(`view-${tab}`).hidden = !active;
     });
-    $(`tab-${name}`).scrollIntoView({ block: "nearest", inline: "nearest" });
-    if (name === "catalog") loadCatalog();
-    if (name === "upload") wrap(loadUploadView)();
+    // Konteks dipakai Tanya dan Dokumen, tidak dipakai Review.
+    document.querySelector(".context-panel").hidden = name === "review";
+    if (name === "docs") loadDocsView();
     if (name === "review") loadReviewQueue();
-    if (name === "checklist") loadChecklist();
+  }
+
+  function openUpload() {
+    showTab("docs");
+    $("upload-panel").open = true;
+    $("upload-panel").scrollIntoView({ block: "start" });
+  }
+
+  function setResearcherMode(on) {
+    state.researcher = on;
+    $("researcher-mode").checked = on;
+    remember("dca.researcher", on ? "1" : "");
+    document.querySelectorAll(".researcher-only").forEach((node) => { node.hidden = !on; });
+    if (on && state.organizationId) refreshReviewCount();
+    if (!on && !$("view-review").hidden) showTab("docs");
   }
 
   function wrap(fn) {
@@ -1066,21 +1090,22 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    $("tab-search").addEventListener("click", () => showTab("search"));
-    $("tab-catalog").addEventListener("click", () => showTab("catalog"));
-    $("tab-upload").addEventListener("click", () => showTab("upload"));
+    $("tab-ask").addEventListener("click", () => showTab("ask"));
+    $("tab-docs").addEventListener("click", () => showTab("docs"));
+    $("researcher-mode").addEventListener("change", (e) => setResearcherMode(e.target.checked));
+    setResearcherMode(recall("dca.researcher") === "1");
     document.querySelectorAll('input[name="upload-mode"]').forEach((radio) =>
       radio.addEventListener("change", onUploadModeChange)
     );
     $("upload-form").addEventListener("submit", runUpload);
     $("open-review-button").addEventListener("click", () => {
       const id = state.lastUploadedContentId;
+      setResearcherMode(true);
       showTab("review");
       if (id) openReview(id);
     });
 
     $("tab-review").addEventListener("click", () => showTab("review"));
-    $("tab-checklist").addEventListener("click", () => showTab("checklist"));
     $("view-checklist").addEventListener("click", onChecklistClick);
     $("exclusion-form").addEventListener("submit", saveExclusion);
     $("exclusion-cancel").addEventListener("click", () => $("exclusion-dialog").close());
@@ -1107,12 +1132,11 @@
     ["period-select", "division-select", "program-select"].forEach((id) =>
       $(id).addEventListener("change", onContextChange)
     );
-    $("latest-only").addEventListener("change", clearResults);
-    $("search-form").addEventListener("submit", runSearch);
-    $("query-input").addEventListener("keydown", (event) => {
+    $("ask-form").addEventListener("submit", runAsk);
+    $("question-input").addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        $("search-form").requestSubmit();
+        $("ask-form").requestSubmit();
       }
     });
 

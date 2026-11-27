@@ -269,3 +269,30 @@ dialog label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85r
   .result-head { flex-wrap: wrap; }
   .score { text-align: left; }
 }
+
+/* ---------- Tanya (chat) ---------- */
+.tabs { align-items: center; }
+.researcher-toggle { margin-left: auto; font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+.chat-log { display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px; min-height: 200px; }
+.chat-empty { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--border); border-radius: var(--radius); }
+.chat-empty p { margin: 0 0 8px; }
+.msg { max-width: 85%; padding: 12px 14px; border-radius: var(--radius); overflow-wrap: anywhere; }
+.msg-user { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
+.msg-bot { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); width: 85%; }
+.msg-error { border-color: var(--err); }
+.answer-text { margin: 8px 0; }
+.missing { margin: 8px 0; padding: 8px 10px; background: var(--warn-bg); border-radius: 6px; }
+.sources h3 { font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+.sources ol, .others ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.others { margin-top: 8px; font-size: 0.9rem; }
+.others > summary { color: var(--muted); cursor: pointer; }
+.src-num { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+.typing { color: var(--muted); font-style: italic; }
+.chat-input { display: flex; gap: 8px; align-items: flex-end; position: sticky; bottom: 0; }
+.chat-input textarea { flex: 1; }
+
+/* ---------- Dokumen ---------- */
+.section-title { font-size: 1.05rem; margin: 20px 0 8px; }
+.upload-wrap > summary { cursor: pointer; }
+.upload-wrap[open] > summary { margin-bottom: 12px; }
+@media (max-width: 640px) { .msg, .msg-bot { max-width: 100%; width: 100%; } }

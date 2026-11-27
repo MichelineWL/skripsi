@@ -19,3 +19,13 @@ def test_frontend_assets_are_served():
 
 def test_api_routes_take_precedence_over_static_mount():
     assert client.get("/health").json() == {"status": "healthy"}
+
+
+def test_index_has_two_main_pages_and_hidden_review():
+    html = client.get("/").text
+
+    assert 'id="tab-ask"' in html and 'id="tab-docs"' in html
+    assert 'id="ask-form"' in html
+    # Review hanya muncul di mode peneliti.
+    assert 'id="tab-review"' in html and "researcher-only" in html
+    assert 'id="tab-search"' not in html

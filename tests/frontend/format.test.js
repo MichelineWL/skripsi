@@ -66,3 +66,10 @@ test("toEditable menampilkan penanda batas yang terlihat", () => {
 test("fromEditable menormalkan CRLF dari textarea", () => {
   assert.equal(F.fromEditable(`A\r\n${F.BOUNDARY}\r\nB`), "A\fB");
 });
+
+test("label status jawaban", () => {
+  assert.equal(F.answerStatus("answered").kind, "ok");
+  assert.equal(F.answerStatus("insufficient_evidence").label, "Tidak ada di dokumen");
+  assert.equal(F.answerStatus("conflict").label, "Sumber bertentangan");
+  assert.equal(F.answerStatus("aneh").kind, "muted");
+});

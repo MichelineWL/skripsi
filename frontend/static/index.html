@@ -12,7 +12,7 @@
       <span class="brand-mark" aria-hidden="true">DCA</span>
       <div>
         <h1>Document Continuity Assistant</h1>
-        <p class="brand-sub">Penelusuran bukti dokumen untuk serah terima organisasi</p>
+        <p class="brand-sub">Tanya jawab dokumen handover, lengkap dengan sumbernya</p>
       </div>
     </div>
     <label class="org-picker">
@@ -22,13 +22,14 @@
   </header>
 
   <nav class="tabs" role="tablist" aria-label="Halaman">
-    <button class="tab" role="tab" id="tab-search" aria-controls="view-search" aria-selected="true">Cari bukti</button>
-    <button class="tab" role="tab" id="tab-catalog" aria-controls="view-catalog" aria-selected="false">Katalog dokumen</button>
-    <button class="tab" role="tab" id="tab-checklist" aria-controls="view-checklist" aria-selected="false">Checklist</button>
-    <button class="tab" role="tab" id="tab-upload" aria-controls="view-upload" aria-selected="false">Unggah dokumen</button>
-    <button class="tab" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false">
+    <button class="tab" role="tab" id="tab-ask" aria-controls="view-ask" aria-selected="true">Tanya</button>
+    <button class="tab" role="tab" id="tab-docs" aria-controls="view-docs" aria-selected="false">Dokumen</button>
+    <button class="tab researcher-only" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false" hidden>
       Review ekstraksi <span id="review-count" class="count" hidden></span>
     </button>
+    <label class="check researcher-toggle">
+      <input type="checkbox" id="researcher-mode"> Mode peneliti
+    </label>
   </nav>
 
   <main>
@@ -36,7 +37,7 @@
 
     <!-- Konteks dipakai bersama oleh pencarian dan katalog -->
     <section class="panel context-panel" aria-labelledby="context-title">
-      <h2 id="context-title" class="panel-title">Konteks</h2>
+      <h2 id="context-title" class="panel-title">Konteks <span class="hint">(opsional)</span></h2>
       <div class="context-grid">
         <label>Periode
           <select id="period-select"><option value="">Semua periode</option></select>
@@ -48,97 +49,29 @@
           <select id="program-select"><option value="">Semua program</option></select>
         </label>
       </div>
-      <p class="hint">Jika filter diisi, dokumen yang belum diberi label konteks tersebut tidak ikut dicari.</p>
+      <p class="hint">Kosongkan untuk bertanya ke semua dokumen. Jika diisi, hanya dokumen dengan label tersebut yang dipakai.</p>
     </section>
 
-    <section id="view-search" role="tabpanel" aria-labelledby="tab-search">
-      <form id="search-form" class="panel search-panel">
-        <label for="query-input" class="panel-title">Pertanyaan atau kata kunci</label>
-        <textarea id="query-input" rows="2" maxlength="2000" required
-          placeholder="Contoh: bagaimana prosedur reimbursement dana kegiatan?"></textarea>
-        <div class="search-options">
-          <label class="check">
-            <input type="checkbox" id="latest-only">
-            Hanya versi dokumen terbaru
-          </label>
-          <label class="inline">Jumlah hasil
-            <select id="limit-select">
-              <option>3</option><option selected>5</option><option>10</option>
-            </select>
-          </label>
-          <button type="submit" id="search-button" class="primary">Cari</button>
+    <section id="view-ask" role="tabpanel" aria-labelledby="tab-ask">
+      <div id="chat-log" class="chat-log" aria-live="polite">
+        <div id="chat-empty" class="chat-empty">
+          <p><strong>Tanyakan apa saja tentang dokumen handover.</strong> Jawaban hanya disusun dari dokumen yang sudah
+            dimasukkan, dan setiap jawaban menunjukkan sumbernya. Jika informasinya tidak ada, sistem akan mengatakannya.</p>
+          <p class="hint">Contoh: “Apa saja tugas divisi Logistik?” atau “Kalau venue berubah, siapa yang harus dikabari?”</p>
         </div>
-      </form>
-
-      <p class="disclaimer">
-        Hasil berikut adalah <strong>potongan dokumen asli</strong> yang paling mirip dengan pertanyaan,
-        bukan jawaban yang dibuat sistem. Skor adalah kemiripan semantik, bukan tingkat kebenaran.
-        Tidak adanya hasil berarti tidak ditemukan <em>di dokumen yang sudah dimasukkan</em>.
-      </p>
-
-      <div id="search-status" aria-live="polite"></div>
-      <ol id="results" class="results"></ol>
-    </section>
-
-    <section id="view-catalog" role="tabpanel" aria-labelledby="tab-catalog" hidden>
-      <div id="catalog-status" aria-live="polite"></div>
-      <div class="table-wrap">
-        <table class="catalog">
-          <thead>
-            <tr>
-              <th scope="col">Dokumen</th>
-              <th scope="col">Jenis</th>
-              <th scope="col">Periode</th>
-              <th scope="col">Divisi</th>
-              <th scope="col">Program</th>
-              <th scope="col">Versi</th>
-            </tr>
-          </thead>
-          <tbody id="catalog-body"></tbody>
-        </table>
       </div>
-    </section>
-
-    <section id="view-checklist" role="tabpanel" aria-labelledby="tab-checklist" hidden>
-      <p class="disclaimer">Setiap program diharapkan memiliki dokumen wajib di bawah ini. <strong>“Belum ditemukan”</strong>
-        berarti dokumen belum ada di sistem (belum diunggah atau belum diberi label program), <em>bukan</em> berarti dokumen
-        itu tidak pernah dibuat. Dokumen dihitung <strong>ditemukan</strong> setelah teksnya disetujui di Review ekstraksi.</p>
-      <div id="checklist-status" aria-live="polite"></div>
-      <div class="table-wrap">
-        <table class="catalog checklist">
-          <thead id="checklist-head"></thead>
-          <tbody id="checklist-body"></tbody>
-        </table>
-      </div>
-
-      <section id="unlabeled-panel" class="panel unlabeled" hidden aria-labelledby="unlabeled-title">
-        <h2 id="unlabeled-title" class="panel-title">Dokumen wajib yang belum diberi label program</h2>
-        <p class="hint">Dokumen ini mungkin milik salah satu program di atas. Beri label agar terhitung di checklist dan
-          muncul saat pencarian difilter per program.</p>
-        <ul id="unlabeled-list" class="unlabeled-list"></ul>
-      </section>
-    </section>
-
-    <dialog id="exclusion-dialog" aria-labelledby="exclusion-title">
-      <form id="exclusion-form" method="dialog">
-        <h2 id="exclusion-title" class="panel-title">Tandai tidak berlaku</h2>
-        <p id="exclusion-context" class="hint"></p>
-        <label>Alasan
-          <textarea id="exclusion-reason" rows="3" maxlength="2000" required
-            placeholder="Contoh: program internal kecil, tidak memerlukan proposal"></textarea>
-        </label>
-        <label>Dicatat oleh
-          <input type="text" id="exclusion-by" maxlength="100" required>
-        </label>
-        <div id="exclusion-status" aria-live="polite"></div>
-        <div class="search-options">
-          <button type="button" id="exclusion-cancel" class="secondary">Batal</button>
-          <button type="submit" id="exclusion-save" class="primary">Simpan</button>
-        </div>
+      <form id="ask-form" class="panel chat-input">
+        <label for="question-input" class="sr-only">Pertanyaan</label>
+        <textarea id="question-input" rows="2" maxlength="1000" required
+          placeholder="Tulis pertanyaan… (Enter untuk kirim, Shift+Enter untuk baris baru)"></textarea>
+        <button type="submit" id="ask-button" class="primary">Kirim</button>
       </form>
-    </dialog>
+    </section>
 
-    <section id="view-upload" role="tabpanel" aria-labelledby="tab-upload" hidden>
+    <section id="view-docs" role="tabpanel" aria-labelledby="tab-docs" hidden>
+      <details id="upload-panel" class="panel upload-wrap">
+        <summary class="panel-title">+ Unggah dokumen</summary>
+    <section id="view-upload">
       <form id="upload-form" class="panel upload-panel">
         <fieldset class="mode">
           <legend class="panel-title">Unggah sebagai</legend>
@@ -184,11 +117,74 @@
         <h2 class="panel-title">Hasil unggahan</h2>
         <dl id="upload-summary" class="summary"></dl>
         <pre id="extract-preview" class="preview"></pre>
-        <p class="hint">Teks ini belum bisa dicari. Periksa dan setujui dulu di tab <strong>Review ekstraksi</strong>.</p>
+        <p class="hint">Teks ini belum bisa dipakai untuk menjawab. Peneliti perlu memeriksa dan menyetujuinya dulu (Mode peneliti → Review ekstraksi).</p>
         <div class="search-options">
           <button type="button" id="open-review-button" class="primary">Review teks ini</button>
         </div>
       </section>
+    </section>
+      </details>
+
+    <section id="view-catalog" aria-labelledby="catalog-title">
+      <h2 id="catalog-title" class="section-title">Daftar dokumen</h2>
+      <div id="catalog-status" aria-live="polite"></div>
+      <div class="table-wrap">
+        <table class="catalog">
+          <thead>
+            <tr>
+              <th scope="col">Dokumen</th>
+              <th scope="col">Jenis</th>
+              <th scope="col">Periode</th>
+              <th scope="col">Divisi</th>
+              <th scope="col">Program</th>
+              <th scope="col">Versi</th>
+            </tr>
+          </thead>
+          <tbody id="catalog-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="view-checklist" aria-labelledby="checklist-title">
+      <h2 id="checklist-title" class="section-title">Kelengkapan dokumen</h2>
+      <p class="disclaimer">Setiap program diharapkan memiliki dokumen wajib di bawah ini. <strong>“Belum ditemukan”</strong>
+        berarti dokumen belum ada di sistem (belum diunggah atau belum diberi label program), <em>bukan</em> berarti dokumen
+        itu tidak pernah dibuat. Dokumen dihitung <strong>ditemukan</strong> setelah teksnya disetujui peneliti.</p>
+      <div id="checklist-status" aria-live="polite"></div>
+      <div class="table-wrap">
+        <table class="catalog checklist">
+          <thead id="checklist-head"></thead>
+          <tbody id="checklist-body"></tbody>
+        </table>
+      </div>
+
+      <section id="unlabeled-panel" class="panel unlabeled" hidden aria-labelledby="unlabeled-title">
+        <h2 id="unlabeled-title" class="panel-title">Dokumen wajib yang belum diberi label program</h2>
+        <p class="hint">Dokumen ini mungkin milik salah satu program di atas. Beri label agar terhitung di checklist dan
+          muncul saat pencarian difilter per program.</p>
+        <ul id="unlabeled-list" class="unlabeled-list"></ul>
+      </section>
+    </section>
+
+    <dialog id="exclusion-dialog" aria-labelledby="exclusion-title">
+      <form id="exclusion-form" method="dialog">
+        <h2 id="exclusion-title" class="panel-title">Tandai tidak berlaku</h2>
+        <p id="exclusion-context" class="hint"></p>
+        <label>Alasan
+          <textarea id="exclusion-reason" rows="3" maxlength="2000" required
+            placeholder="Contoh: program internal kecil, tidak memerlukan proposal"></textarea>
+        </label>
+        <label>Dicatat oleh
+          <input type="text" id="exclusion-by" maxlength="100" required>
+        </label>
+        <div id="exclusion-status" aria-live="polite"></div>
+        <div class="search-options">
+          <button type="button" id="exclusion-cancel" class="secondary">Batal</button>
+          <button type="submit" id="exclusion-save" class="primary">Simpan</button>
+        </div>
+      </form>
+    </dialog>
+
     </section>
 
     <section id="view-review" role="tabpanel" aria-labelledby="tab-review" hidden>
