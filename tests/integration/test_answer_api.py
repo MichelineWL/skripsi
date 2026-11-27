@@ -48,3 +48,16 @@ def test_answer_endpoint_maps_business_errors_to_400():
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Gagal menghubungi model AI."
+
+
+def test_participant_code_is_passed_and_validated(tmp_path):
+    gen = FakeGenerator({"status": "answered", "answer": "x", "citations": [1]})
+    log = tmp_path / "log.jsonl"
+    client = client_with(AnswerService(FakeRetrieval([result()]), generator=gen, log_path=str(log)))
+
+    ok = client.post("/answers/", json={"question": "q", "organization_id": 1, "participant_code": "P07"})
+    bad = client.post("/answers/", json={"question": "q", "organization_id": 1, "participant_code": "P 07<script>"})
+
+    assert ok.status_code == 200
+    assert bad.status_code == 422
+    assert '"participant_code": "P07"' in log.read_text(encoding="utf-8")

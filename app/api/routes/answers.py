@@ -23,6 +23,7 @@ def ask(payload: AnswerRequest, service: AnswerServiceDep):
             period_id=payload.period_id,
             division_id=payload.division_id,
             program_id=payload.program_id,
+            participant_code=payload.participant_code,
         )
     except BusinessRuleError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

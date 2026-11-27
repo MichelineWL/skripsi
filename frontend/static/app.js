@@ -282,6 +282,8 @@
     if (!text) return;
 
     const payload = { question: text, organization_id: state.organizationId };
+    const participant = $("participant-code").value.trim();
+    if (participant) payload.participant_code = participant;
 
     state.asking = true;
     $("ask-button").disabled = true;
@@ -1307,6 +1309,14 @@
       $(id).addEventListener("change", onContextChange)
     );
     $("ask-form").addEventListener("submit", runAsk);
+    // Kode peserta UAT: dicatat di log jawaban; ganti peserta = percakapan baru.
+    $("participant-code").value = recall("dca.participant") || "";
+    $("participant-code").addEventListener("change", (event) => {
+      const code = event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 20);
+      event.target.value = code;
+      remember("dca.participant", code);
+      clearChat();
+    });
     $("new-chat").addEventListener("click", () => {
       clearChat();
       showTab("ask");

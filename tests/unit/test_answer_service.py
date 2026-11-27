@@ -357,3 +357,27 @@ def test_answer_reports_model_that_actually_answered(tmp_path):
 
     out = service([result()], Gen(), tmp_path).answer("q", organization_id=1)
     assert out["model"] == "cadangan"
+
+
+def test_log_records_participant_and_duration(tmp_path):
+    gen = FakeGenerator({"status": "answered", "answer": "x", "citations": [1]})
+    service([result()], gen, tmp_path).answer("q", organization_id=1, participant_code="P07")
+
+    line = json.loads((tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert line["participant_code"] == "P07"
+    assert isinstance(line["duration_ms"], int) and line["duration_ms"] >= 0
+
+
+def test_model_failure_is_logged_as_error_then_raised(tmp_path):
+    class Broken:
+        model = "m"
+
+        def generate(self, prompt):
+            raise BusinessRuleError("Model AI sedang sibuk.")
+
+    with pytest.raises(BusinessRuleError):
+        service([result()], Broken(), tmp_path).answer("q", organization_id=1, participant_code="P02")
+
+    line = json.loads((tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert line["status"] == "error" and line["participant_code"] == "P02"
+    assert "sibuk" in line["answer"]

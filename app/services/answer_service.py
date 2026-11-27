@@ -267,10 +267,16 @@ class AnswerService:
         period_id: int | None = None,
         division_id: int | None = None,
         program_id: int | None = None,
+        participant_code: str | None = None,
     ) -> dict:
         question = (question or "").strip()
         if not question:
             raise BusinessRuleError("Pertanyaan tidak boleh kosong.")
+        # Konteks log untuk UAT: siapa bertanya dan berapa lama jawabannya.
+        self._log_context = {
+            "participant_code": (participant_code or "").strip() or None,
+            "started": time.monotonic(),
+        }
 
         retrieval = self.retrieval_service.search(
             query=question,
@@ -299,7 +305,16 @@ class AnswerService:
             self._log(response, organization_id, retrieval.get("filters"))
             return response
 
-        raw = self.generator.generate(build_prompt(question, results))
+        try:
+            raw = self.generator.generate(build_prompt(question, results))
+        except BusinessRuleError as exc:
+            # Hambatan teknis tetap tercatat (Bab 3.6: dibedakan dari kegagalan tugas).
+            self._log({
+                "question": question, "status": "error", "answer": str(exc), "missing": None,
+                "verify_with": [], "warnings": [], "citations": [], "retrieved": retrieved,
+                "model": None, "prompt_version": PROMPT_VERSION,
+            }, organization_id, retrieval.get("filters"))
+            raise
         data = parse_model_output(raw)
 
         status = data.get("status")
@@ -401,8 +416,12 @@ class AnswerService:
         """Simpan setiap tanya-jawab untuk evaluasi (Bab 3.6.2)."""
         if self.log_path is None:
             return
+        context = getattr(self, "_log_context", None) or {}
+        started = context.get("started")
         record = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
+            "participant_code": context.get("participant_code"),
+            "duration_ms": round((time.monotonic() - started) * 1000) if started else None,
             "organization_id": organization_id,
             "filters": filters,
             "question": response["question"],
