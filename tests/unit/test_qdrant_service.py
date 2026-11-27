@@ -133,3 +133,39 @@ def test_delete_empty_list_does_nothing(qdrant_service):
     assert qdrant_service.client.collection_exists(
         qdrant_service.collection_name
     )
+
+def test_search_filters_by_document_version_ids(qdrant_service):
+    for version_id in (1, 2, 3):
+        qdrant_service.upsert_chunk(
+            vector=make_vector(0.1 * version_id),
+            payload={
+                "organization_id": 1,
+                "document_version_id": version_id,
+                "content": f"v{version_id}",
+            },
+        )
+
+    points = qdrant_service.search(
+        query_vector=make_vector(),
+        limit=10,
+        organization_id=1,
+        document_version_ids=[1, 3],
+    )
+
+    assert sorted(
+        point.payload["document_version_id"] for point in points
+    ) == [1, 3]
+
+
+def test_search_with_empty_version_list_returns_nothing(qdrant_service):
+    qdrant_service.upsert_chunk(
+        vector=make_vector(),
+        payload={"organization_id": 1, "document_version_id": 1},
+    )
+
+    assert qdrant_service.search(
+        query_vector=make_vector(),
+        limit=5,
+        organization_id=1,
+        document_version_ids=[],
+    ) == []

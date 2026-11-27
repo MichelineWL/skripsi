@@ -9,6 +9,7 @@ from qdrant_client.models import (
     VectorParams,
     Filter,
     FieldCondition,
+    MatchAny,
     MatchValue,
 )
 
@@ -117,6 +118,7 @@ class QdrantService:
         query_vector: list[float],
         limit: int = 5,
         organization_id: int | None = None,
+        document_version_ids: list[int] | None = None,
     ) -> list:
         if not query_vector:
             raise BusinessRuleError(
@@ -142,19 +144,34 @@ class QdrantService:
                 "Organization ID must be greater than zero."
             )
 
-        query_filter = None
+        # Daftar kosong berarti tidak ada versi yang memenuhi konteks;
+        # jangan dikirim sebagai filter yang maknanya ambigu.
+        if document_version_ids is not None and not document_version_ids:
+            return []
+
+        conditions = []
 
         if organization_id is not None:
-            query_filter = Filter(
-                must=[
-                    FieldCondition(
-                        key="organization_id",
-                        match=MatchValue(
-                            value=organization_id,
-                        ),
+            conditions.append(
+                FieldCondition(
+                    key="organization_id",
+                    match=MatchValue(
+                        value=organization_id,
                     ),
-                ],
+                )
             )
+
+        if document_version_ids is not None:
+            conditions.append(
+                FieldCondition(
+                    key="document_version_id",
+                    match=MatchAny(
+                        any=list(document_version_ids),
+                    ),
+                )
+            )
+
+        query_filter = Filter(must=conditions) if conditions else None
 
         try:
             response = self.client.query_points(

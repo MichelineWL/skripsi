@@ -8,13 +8,19 @@ from app.core.dependencies import get_retrieval_service
 class FakeRetrievalService:
     def __init__(self):
         self.calls = []
+        self.filter_calls = []
+        self.error = None
 
     def search(
         self,
         query,
         organization_id,
         limit=3,
+        **filters,
     ):
+        if self.error is not None:
+            raise self.error
+
         self.calls.append(
             {
                 "query": query,
@@ -22,6 +28,7 @@ class FakeRetrievalService:
                 "limit": limit,
             }
         )
+        self.filter_calls.append(filters)
 
         return {
             "query": query,
@@ -35,6 +42,19 @@ class FakeRetrievalService:
                     "chunk_index": 2,
                     "locator": "page:3",
                     "page_number": 3,
+                    "source": {
+                        "document_id": 5,
+                        "document_title": "SOP Keuangan",
+                        "document_type": "sop",
+                        "version_number": 2,
+                        "is_latest_version": True,
+                        "period_id": 3,
+                        "period_name": "2026",
+                        "division_id": None,
+                        "division_name": None,
+                        "program_id": None,
+                        "program_name": None,
+                    },
                 }
             ],
         }
@@ -88,6 +108,11 @@ def test_retrieval_search_success(
     assert result["chunk_index"] == 2
     assert result["locator"] == "page:3"
     assert result["page_number"] == 3
+    assert data["excluded_count"] == 0
+    assert result["source"]["document_title"] == "SOP Keuangan"
+    assert result["source"]["version_number"] == 2
+    assert result["source"]["is_latest_version"] is True
+    assert result["source"]["division_name"] is None
 
     assert retrieval_api_service.calls == [
         {
@@ -188,3 +213,79 @@ def test_retrieval_search_rejects_invalid_limit(
     )
 
     assert response.status_code == 422
+
+def test_retrieval_search_passes_context_filters(
+    retrieval_client,
+    retrieval_api_service,
+):
+    response = retrieval_client.post(
+        "/retrieval/search",
+        json={
+            "query": "Test retrieval query",
+            "organization_id": 7,
+            "period_id": 2,
+            "division_id": 4,
+            "latest_versions_only": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert retrieval_api_service.filter_calls == [
+        {
+            "period_id": 2,
+            "division_id": 4,
+            "program_id": None,
+            "latest_versions_only": True,
+        }
+    ]
+
+
+def test_retrieval_search_filters_default_to_none(
+    retrieval_client,
+    retrieval_api_service,
+):
+    retrieval_client.post(
+        "/retrieval/search",
+        json={"query": "q", "organization_id": 7},
+    )
+
+    assert retrieval_api_service.filter_calls == [
+        {
+            "period_id": None,
+            "division_id": None,
+            "program_id": None,
+            "latest_versions_only": False,
+        }
+    ]
+
+
+@pytest.mark.parametrize("field", ["period_id", "division_id", "program_id"])
+def test_retrieval_search_rejects_non_positive_context_id(
+    retrieval_client,
+    field,
+):
+    response = retrieval_client.post(
+        "/retrieval/search",
+        json={"query": "q", "organization_id": 7, field: 0},
+    )
+
+    assert response.status_code == 422
+
+
+def test_retrieval_search_invalid_context_returns_400(
+    retrieval_client,
+    retrieval_api_service,
+):
+    from app.core.exceptions import BusinessRuleError
+
+    retrieval_api_service.error = BusinessRuleError(
+        "Context filter not found in organization: period_id."
+    )
+
+    response = retrieval_client.post(
+        "/retrieval/search",
+        json={"query": "q", "organization_id": 7, "period_id": 99},
+    )
+
+    assert response.status_code == 400
+    assert "period_id" in response.json()["detail"]

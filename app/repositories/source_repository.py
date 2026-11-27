@@ -1,0 +1,181 @@
+from collections.abc import Iterable
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models.division import Division
+from app.models.document import Document
+from app.models.document_version import DocumentVersion
+from app.models.period import Period
+from app.models.program import Program
+
+
+class SourceRepository:
+    """Metadata sumber (dokumen, versi, konteks) untuk hasil retrieval.
+
+    Metadata dibaca dari database saat query agar selalu mutakhir
+    dan tidak bergantung pada payload vektor yang dapat basi.
+    """
+
+    def __init__(self, db: Session):
+        self.db = db
+
+    def find_invalid_context(
+        self,
+        organization_id: int,
+        period_id: int | None = None,
+        division_id: int | None = None,
+        program_id: int | None = None,
+    ) -> list[str]:
+        """Nama filter yang tidak ada pada organisasi tersebut."""
+        invalid = []
+
+        for name, model, value in (
+            ("period_id", Period, period_id),
+            ("division_id", Division, division_id),
+            ("program_id", Program, program_id),
+        ):
+            if value is None:
+                continue
+
+            exists = self.db.scalar(
+                select(model.id).where(
+                    model.id == value,
+                    model.organization_id == organization_id,
+                )
+            )
+
+            if exists is None:
+                invalid.append(name)
+
+        return invalid
+
+    def get_version_ids(
+        self,
+        organization_id: int,
+        period_id: int | None = None,
+        division_id: int | None = None,
+        program_id: int | None = None,
+        latest_versions_only: bool = False,
+    ) -> list[int]:
+        """ID versi dokumen yang sesuai konteks (untuk pre-filter)."""
+        statement = (
+            select(DocumentVersion.id)
+            .join(
+                Document,
+                Document.id == DocumentVersion.document_id,
+            )
+            .where(Document.organization_id == organization_id)
+        )
+
+        for column, value in (
+            (Document.period_id, period_id),
+            (Document.division_id, division_id),
+            (Document.program_id, program_id),
+        ):
+            if value is not None:
+                statement = statement.where(column == value)
+
+        if latest_versions_only:
+            latest_versions = (
+                select(
+                    DocumentVersion.document_id,
+                    func.max(DocumentVersion.version_number).label(
+                        "latest_version_number"
+                    ),
+                )
+                .group_by(DocumentVersion.document_id)
+                .subquery()
+            )
+
+            statement = statement.join(
+                latest_versions,
+                (latest_versions.c.document_id == Document.id)
+                & (
+                    latest_versions.c.latest_version_number
+                    == DocumentVersion.version_number
+                ),
+            )
+
+        return list(
+            self.db.scalars(
+                statement.order_by(DocumentVersion.id)
+            ).all()
+        )
+
+    def get_by_version_ids(
+        self,
+        document_version_ids: Iterable[int],
+    ) -> dict[int, dict]:
+        version_ids = {
+            version_id
+            for version_id in document_version_ids
+            if version_id is not None
+        }
+
+        if not version_ids:
+            return {}
+
+        latest_versions = (
+            select(
+                DocumentVersion.document_id,
+                func.max(DocumentVersion.version_number).label(
+                    "latest_version_number"
+                ),
+            )
+            .group_by(DocumentVersion.document_id)
+            .subquery()
+        )
+
+        statement = (
+            select(
+                DocumentVersion.id.label("version_id"),
+                DocumentVersion.version_number,
+                Document.id.label("document_id"),
+                Document.organization_id,
+                Document.title,
+                Document.document_type,
+                Period.id.label("period_id"),
+                Period.name.label("period_name"),
+                Division.id.label("division_id"),
+                Division.name.label("division_name"),
+                Program.id.label("program_id"),
+                Program.name.label("program_name"),
+                latest_versions.c.latest_version_number,
+            )
+            .join(
+                Document,
+                Document.id == DocumentVersion.document_id,
+            )
+            .join(
+                latest_versions,
+                latest_versions.c.document_id == Document.id,
+            )
+            .outerjoin(Period, Period.id == Document.period_id)
+            .outerjoin(Division, Division.id == Document.division_id)
+            .outerjoin(Program, Program.id == Document.program_id)
+            .where(DocumentVersion.id.in_(version_ids))
+        )
+
+        sources = {}
+
+        for row in self.db.execute(statement):
+            sources[row.version_id] = {
+                "organization_id": row.organization_id,
+                "document_id": row.document_id,
+                "document_title": row.title,
+                "document_type": row.document_type,
+                "version_number": row.version_number,
+                "is_latest_version": (
+                    row.version_number
+                    == row.latest_version_number
+                ),
+                "period_id": row.period_id,
+                "period_name": row.period_name,
+                "division_id": row.division_id,
+                "division_name": row.division_name,
+                "program_id": row.program_id,
+                "program_name": row.program_name,
+            }
+
+        return sources

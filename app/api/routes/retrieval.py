@@ -36,6 +36,10 @@ def search_knowledge(
             query=payload.query,
             organization_id=payload.organization_id,
             limit=payload.limit,
+            period_id=payload.period_id,
+            division_id=payload.division_id,
+            program_id=payload.program_id,
+            latest_versions_only=payload.latest_versions_only,
         )
 
     except BusinessRuleError as exc:

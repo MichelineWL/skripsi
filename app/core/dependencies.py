@@ -59,8 +59,10 @@ def get_ingestion_service(
     finally:
         service.qdrant_service.close()
 
-def get_retrieval_service():
-    service = RetrievalService()
+def get_retrieval_service(
+    db: Annotated[Session, Depends(get_db)],
+):
+    service = RetrievalService(db=db)
 
     try:
         yield service
