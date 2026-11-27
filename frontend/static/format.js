@@ -91,7 +91,24 @@
     return typeof score === "number" && Number.isFinite(score) ? score.toFixed(3) : "—";
   }
 
-  const api = { parseLocator, formatLocator, escapeHtml, queryTerms, highlight, formatScore };
+  // Teks ekstraksi memakai form feed (\f) sebagai batas halaman PDF /
+  // sheet XLSX. Di editor, batas itu ditampilkan sebagai baris penanda
+  // yang terlihat, lalu dikembalikan persis saat disimpan.
+  const BOUNDARY = "════════ batas halaman/sheet (jangan dihapus) ════════";
+  const BOUNDARY_PATTERN = /\n?════════ batas halaman\/sheet \(jangan dihapus\) ════════\n?/;
+
+  function toEditable(content) {
+    return String(content ?? "").split("\f").join(`\n${BOUNDARY}\n`);
+  }
+
+  function fromEditable(text) {
+    return String(text ?? "").replace(/\r\n/g, "\n").split(BOUNDARY_PATTERN).join("\f");
+  }
+
+  const api = {
+    parseLocator, formatLocator, escapeHtml, queryTerms, highlight, formatScore,
+    toEditable, fromEditable, BOUNDARY,
+  };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.DCAFormat = api;

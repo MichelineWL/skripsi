@@ -115,7 +115,16 @@ def create_extracted_content(
 
     assert response.status_code == 200
 
-    return response.json()
+    extracted = response.json()
+
+    # FR04: ingest hanya untuk teks yang sudah disetujui reviewer.
+    approval = client.post(
+        f"/reviews/{extracted['id']}/approve",
+        json={"reviewer": "Penguji"},
+    )
+    assert approval.status_code == 200
+
+    return extracted
 
 
 def test_ingest_extracted_content_success(

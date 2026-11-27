@@ -45,3 +45,24 @@ test("formatScore", () => {
   assert.equal(F.formatScore(0.81234), "0.812");
   assert.equal(F.formatScore(undefined), "—");
 });
+
+test("toEditable/fromEditable bolak-balik tanpa mengubah teks", () => {
+  const samples = [
+    "Hal 1\fHal 2\f\fHal 4",
+    "\fawal kosong",
+    "General\n1\tA\n2\tB\fSheet 2\n1\tC",
+    "baris akhir\n\fberikut",
+    "tanpa pemisah",
+  ];
+  for (const sample of samples) {
+    assert.equal(F.fromEditable(F.toEditable(sample)), sample);
+  }
+});
+
+test("toEditable menampilkan penanda batas yang terlihat", () => {
+  assert.equal(F.toEditable("A\fB"), `A\n${F.BOUNDARY}\nB`);
+});
+
+test("fromEditable menormalkan CRLF dari textarea", () => {
+  assert.equal(F.fromEditable(`A\r\n${F.BOUNDARY}\r\nB`), "A\fB");
+});

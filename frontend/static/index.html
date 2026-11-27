@@ -25,6 +25,9 @@
     <button class="tab" role="tab" id="tab-search" aria-controls="view-search" aria-selected="true">Cari bukti</button>
     <button class="tab" role="tab" id="tab-catalog" aria-controls="view-catalog" aria-selected="false">Katalog dokumen</button>
     <button class="tab" role="tab" id="tab-upload" aria-controls="view-upload" aria-selected="false">Unggah dokumen</button>
+    <button class="tab" role="tab" id="tab-review" aria-controls="view-review" aria-selected="false">
+      Review ekstraksi <span id="review-count" class="count" hidden></span>
+    </button>
   </nav>
 
   <main>
@@ -138,15 +141,85 @@
       <div id="upload-status" aria-live="polite"></div>
 
       <section id="upload-result" class="panel" hidden>
-        <h2 class="panel-title">Periksa hasil ekstraksi</h2>
-        <p class="hint">Pastikan teks terbaca benar (bukan kosong atau karakter rusak) sebelum dimasukkan ke pencarian.
-          Dokumen hasil scan tanpa lapisan teks biasanya tidak dapat dibaca.</p>
+        <h2 class="panel-title">Hasil unggahan</h2>
         <dl id="upload-summary" class="summary"></dl>
         <pre id="extract-preview" class="preview"></pre>
+        <p class="hint">Teks ini belum bisa dicari. Periksa dan setujui dulu di tab <strong>Review ekstraksi</strong>.</p>
         <div class="search-options">
-          <button type="button" id="ingest-button" class="primary">Masukkan ke pencarian</button>
+          <button type="button" id="open-review-button" class="primary">Review teks ini</button>
         </div>
-        <div id="ingest-status" aria-live="polite"></div>
+      </section>
+    </section>
+
+    <section id="view-review" role="tabpanel" aria-labelledby="tab-review" hidden>
+      <div class="panel review-toolbar">
+        <label>Nama reviewer
+          <input type="text" id="reviewer-name" maxlength="100" placeholder="Nama kamu (dicatat di riwayat)">
+        </label>
+        <label>Tampilkan
+          <select id="review-filter">
+            <option value="needs_review" selected>Perlu review</option>
+            <option value="approved">Disetujui</option>
+            <option value="rejected">Ditolak</option>
+            <option value="">Semua</option>
+          </select>
+        </label>
+      </div>
+      <p class="disclaimer">Hanya teks yang <strong>disetujui</strong> yang boleh masuk pencarian. Teks asli dari parser tidak
+        pernah diubah; koreksi kamu disimpan terpisah dan tercatat di riwayat.</p>
+
+      <div id="review-status" aria-live="polite"></div>
+      <div class="table-wrap">
+        <table class="catalog">
+          <thead>
+            <tr>
+              <th scope="col">Dokumen</th>
+              <th scope="col">Versi</th>
+              <th scope="col">Status</th>
+              <th scope="col">Di pencarian</th>
+              <th scope="col">Diperiksa</th>
+              <th scope="col"><span class="sr-only">Aksi</span></th>
+            </tr>
+          </thead>
+          <tbody id="review-body"></tbody>
+        </table>
+      </div>
+
+      <section id="review-detail" class="panel review-detail" hidden aria-labelledby="review-detail-title">
+        <div class="detail-head">
+          <div>
+            <h2 id="review-detail-title" class="panel-title"></h2>
+            <div id="review-detail-meta" class="meta"></div>
+          </div>
+          <button type="button" id="review-close" class="secondary">Tutup</button>
+        </div>
+
+        <div id="review-warnings"></div>
+
+        <label for="review-text" class="panel-title">Teks yang akan dipakai untuk pencarian</label>
+        <p class="hint" id="review-structure-hint"></p>
+        <textarea id="review-text" rows="16" spellcheck="false"></textarea>
+        <p class="hint"><span id="review-dirty" hidden><strong>Ada perubahan yang belum disimpan.</strong> </span>
+          <button type="button" id="review-reset" class="linklike">Kembalikan ke teks asli parser</button></p>
+
+        <details id="review-raw-wrap" class="excerpt" hidden>
+          <summary>Lihat teks asli parser (sebelum koreksi)</summary>
+          <pre id="review-raw" class="preview"></pre>
+        </details>
+
+        <label class="note-field">Catatan (wajib jika menolak)
+          <input type="text" id="review-note" maxlength="2000" placeholder="Contoh: tabel halaman 4 terpotong, sudah diperbaiki">
+        </label>
+
+        <div class="search-options">
+          <button type="button" id="reject-button" class="danger">Tolak</button>
+          <button type="button" id="approve-button" class="primary">Setujui</button>
+          <button type="button" id="publish-button" class="primary" hidden>Masukkan ke pencarian</button>
+        </div>
+        <div id="review-action-status" aria-live="polite"></div>
+
+        <h3 class="panel-title history-title">Riwayat</h3>
+        <ol id="review-history" class="history"></ol>
       </section>
     </section>
   </main>

@@ -5,13 +5,16 @@ from app.services.ingestion_service import IngestionService
 
 
 class FakeDB:
-    def __init__(self, organization_id=1):
+    def __init__(self, organization_id=1, review_status="approved"):
         self.organization_id = organization_id
+        self.review_status = review_status
         self.rollback_called = False
         self.scalar_calls = []
 
     def scalar(self, statement):
         self.scalar_calls.append(statement)
+        if "review_status" in str(statement):
+            return self.review_status
         return self.organization_id
 
     def rollback(self):
@@ -221,7 +224,8 @@ def test_ingestion_successfully_processes_chunks(
         is not None
     )
 
-    assert len(dependencies["db"].scalar_calls) == 1
+    # Organisasi + status review.
+    assert len(dependencies["db"].scalar_calls) == 2
 
     assert dependencies["embedding"].batch_calls == [
         [
@@ -403,3 +407,15 @@ def test_ingestion_can_opt_in_to_preamble_removal(
             "remove_preamble": True,
         }
     ]
+
+@pytest.mark.parametrize("review_status", ["needs_review", "rejected", None])
+def test_ingestion_requires_approved_review(
+    ingestion_dependencies,
+    review_status,
+):
+    ingestion_dependencies["db"].review_status = review_status
+
+    with pytest.raises(BusinessRuleError, match="belum disetujui"):
+        ingestion_dependencies["service"].ingest_extracted_content(1)
+
+    assert ingestion_dependencies["embedding"].calls == []

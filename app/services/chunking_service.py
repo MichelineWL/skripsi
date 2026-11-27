@@ -73,16 +73,16 @@ class ChunkingService:
         if method in LOCATOR_UNITS:
             if method == ExtractionService.PAGED_PDF_METHOD:
                 drafts = self._split_paged_content(
-                    extracted_content.content,
+                    extracted_content.effective_content,
                     remove_preamble=remove_preamble,
                 )
             elif method == ExtractionService.DOCX_METHOD:
                 drafts = self._split_block_content(
-                    extracted_content.content
+                    extracted_content.effective_content
                 )
             else:
                 drafts = self._split_sheet_content(
-                    extracted_content.content
+                    extracted_content.effective_content
                 )
 
             if not drafts:
@@ -93,7 +93,7 @@ class ChunkingService:
             # Konten lama (tanpa penanda halaman) tetap diproses
             # dengan jalur yang sama seperti baseline.
             content = self._preprocess_content(
-                extracted_content.content,
+                extracted_content.effective_content,
                 remove_preamble=remove_preamble,
             )
 

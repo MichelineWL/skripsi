@@ -115,6 +115,11 @@ class RetrievalService:
             for _, payload in payloads
         )
 
+        unapproved = self.source_repository.get_unapproved_content_ids(
+            payload.get("extracted_content_id")
+            for _, payload in payloads
+        )
+
         results = []
         excluded_count = 0
 
@@ -124,10 +129,12 @@ class RetrievalService:
             )
 
             # Bukti tanpa sumber yang dapat dilacak (versi sudah
-            # dihapus) atau milik organisasi lain tidak ditampilkan.
+            # dihapus), milik organisasi lain, atau yang teksnya tidak
+            # (lagi) disetujui reviewer tidak ditampilkan.
             if (
                 source is None
                 or source["organization_id"] != organization_id
+                or payload.get("extracted_content_id") in unapproved
             ):
                 excluded_count += 1
                 continue
@@ -154,7 +161,7 @@ class RetrievalService:
         if excluded_count:
             logger.warning(
                 "Retrieval excluded %d result(s) without a "
-                "traceable source for organization %d.",
+                "traceable, approved source for organization %d.",
                 excluded_count,
                 organization_id,
             )

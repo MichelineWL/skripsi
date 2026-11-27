@@ -79,12 +79,13 @@ def create_source(organization_id=1, **overrides):
 
 
 class FakeSourceRepository:
-    def __init__(self, sources=None, version_ids=None, invalid=None):
+    def __init__(self, sources=None, version_ids=None, invalid=None, unapproved=None):
         self.sources = (
             {20: create_source()} if sources is None else sources
         )
         self.version_ids = [20] if version_ids is None else version_ids
         self.invalid = invalid or []
+        self.unapproved = unapproved or set()
         self.calls = []
         self.filter_calls = []
 
@@ -94,6 +95,10 @@ class FakeSourceRepository:
     def get_version_ids(self, **kwargs):
         self.filter_calls.append(kwargs)
         return self.version_ids
+
+    def get_unapproved_content_ids(self, content_ids):
+        list(content_ids)
+        return set(self.unapproved)
 
     def get_by_version_ids(self, version_ids):
         version_ids = list(version_ids)
@@ -110,6 +115,7 @@ def create_service(
     sources=None,
     version_ids=None,
     invalid=None,
+    unapproved=None,
 ):
     embedding_service = FakeEmbeddingService()
 
@@ -121,6 +127,7 @@ def create_service(
         sources,
         version_ids=version_ids,
         invalid=invalid,
+        unapproved=unapproved,
     )
 
     service = RetrievalService(
@@ -385,3 +392,14 @@ def test_retrieval_requires_db_or_source_repository():
             embedding_service=FakeEmbeddingService(),
             qdrant_service=FakeQdrantService(),
         )
+
+def test_retrieval_excludes_content_no_longer_approved():
+    dependencies = create_service(
+        points=[create_fake_point()],
+        unapproved={10},
+    )
+
+    result = dependencies["service"].search(query="q", organization_id=1)
+
+    assert result["result_count"] == 0
+    assert result["excluded_count"] == 1

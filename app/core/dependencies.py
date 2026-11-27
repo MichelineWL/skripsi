@@ -13,6 +13,7 @@ from app.services.document_version_service import DocumentVersionService
 from app.services.extraction_service import ExtractionService
 from app.services.ingestion_service import IngestionService
 from app.services.retrieval_service import RetrievalService
+from app.services.review_service import ReviewService
 from app.services.upload_service import UploadService
 
 def get_organization_service(
@@ -74,3 +75,14 @@ def get_upload_service(
     db: Annotated[Session, Depends(get_db)],
 ) -> UploadService:
     return UploadService(db)
+
+
+def get_review_service(
+    db: Annotated[Session, Depends(get_db)],
+):
+    service = ReviewService(db)
+
+    try:
+        yield service
+    finally:
+        service.close()

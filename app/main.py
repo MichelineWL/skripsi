@@ -14,6 +14,7 @@ from app.api.routes.extracted_contents import (
     router as extracted_contents_router,
 )
 from app.api.routes.retrieval import router as retrieval_router
+from app.api.routes.reviews import router as reviews_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -30,6 +31,7 @@ app.include_router(documents_router)
 app.include_router(document_versions_router)
 app.include_router(extracted_contents_router)
 app.include_router(retrieval_router)
+app.include_router(reviews_router)
 
 @app.get("/health")
 def health_check():

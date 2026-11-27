@@ -5,7 +5,7 @@ from app.core.config import settings
 from app.core.exceptions import BusinessRuleError
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
-from app.models.extracted_content import ExtractedContent
+from app.models.extracted_content import ExtractedContent, ReviewStatus
 from app.repositories.chunk_repository import ChunkRepository
 from app.services.chunking_service import ChunkingService
 from app.services.embedding_service import EmbeddingService
@@ -59,6 +59,20 @@ class IngestionService:
             raise BusinessRuleError(
                 "Organization could not be resolved "
                 "for extracted content."
+            )
+
+        review_status = self.db.scalar(
+            select(ExtractedContent.review_status).where(
+                ExtractedContent.id == extracted_content_id
+            )
+        )
+
+        # FR04: hanya teks yang telah disetujui reviewer yang boleh
+        # masuk indeks pencarian.
+        if review_status != ReviewStatus.APPROVED:
+            raise BusinessRuleError(
+                "Teks hasil ekstraksi belum disetujui reviewer, "
+                "sehingga belum boleh dimasukkan ke pencarian."
             )
 
         new_chunks = self.chunking_service.build_chunks(

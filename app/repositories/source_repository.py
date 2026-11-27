@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.division import Division
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
+from app.models.extracted_content import ExtractedContent, ReviewStatus
 from app.models.period import Period
 from app.models.program import Program
 
@@ -102,6 +103,32 @@ class SourceRepository:
                 statement.order_by(DocumentVersion.id)
             ).all()
         )
+
+    def get_unapproved_content_ids(
+        self,
+        extracted_content_ids: Iterable[int],
+    ) -> set[int]:
+        """ID konten yang tidak (lagi) berstatus approved atau sudah hilang."""
+        ids = {
+            content_id
+            for content_id in extracted_content_ids
+            if content_id is not None
+        }
+
+        if not ids:
+            return set()
+
+        approved = set(
+            self.db.scalars(
+                select(ExtractedContent.id).where(
+                    ExtractedContent.id.in_(ids),
+                    ExtractedContent.review_status
+                    == ReviewStatus.APPROVED,
+                )
+            ).all()
+        )
+
+        return ids - approved
 
     def get_by_version_ids(
         self,

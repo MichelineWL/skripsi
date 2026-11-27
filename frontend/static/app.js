@@ -16,8 +16,9 @@
     catalogLoadedFor: null,
     searching: false,
     uploading: false,
-    // Hasil unggahan terakhir yang menunggu dimasukkan ke pencarian.
-    pendingIngest: null,
+    // Konten hasil unggahan terakhir (untuk tombol "Review teks ini").
+    lastUploadedContentId: null,
+    review: { detail: null, baseline: "", busy: false },
   };
 
   // ---------- API ----------
@@ -156,6 +157,9 @@
 
     if (!$("view-catalog").hidden) loadCatalog();
     if (!$("view-upload").hidden) loadUploadView();
+    closeReview(true);
+    refreshReviewCount();
+    if (!$("view-review").hidden) loadReviewQueue();
   }
 
   // Divisi bergantung pada periode; program pada periode dan divisi.
@@ -269,7 +273,7 @@
           "Coba longgarkan filter konteks atau ubah kata kunci.";
       }
       if (data.excluded_count > 0) {
-        message += ` ${data.excluded_count} hasil disembunyikan karena sumbernya tidak dapat dilacak.`;
+        message += ` ${data.excluded_count} hasil disembunyikan karena sumbernya tidak dapat dilacak atau teksnya belum/tidak lagi disetujui.`;
       }
       status($("search-status"), message, data.result_count === 0 ? "warn" : "");
 
@@ -444,10 +448,9 @@
     }
 
     state.uploading = true;
-    state.pendingIngest = null;
+    state.lastUploadedContentId = null;
     $("upload-button").disabled = true;
     $("upload-result").hidden = true;
-    status($("ingest-status"), "");
     status($("upload-status"), "Mengunggah dan mengekstrak teks…", "info");
 
     try {
@@ -492,15 +495,15 @@
           `/documents/${documentId}/versions/${version.id}/extracted-contents/${result.extracted_content_id}`
         );
         $("extract-preview").textContent = previewText(extracted.content);
-        state.pendingIngest = { documentId, versionId: version.id, extractedId: result.extracted_content_id };
-        status($("upload-status"), "Berkas tersimpan dan teks berhasil diekstrak. Periksa cuplikannya di bawah.", "");
+        state.lastUploadedContentId = result.extracted_content_id;
+        refreshReviewCount();
+        status($("upload-status"), "Berkas tersimpan dan teks berhasil diekstrak. Langkah berikutnya: review.", "");
       } else {
         status($("upload-status"), "Berkas tersimpan, tetapi teksnya tidak dapat diekstrak sehingga belum bisa dicari.", "warn");
       }
 
       $("extract-preview").hidden = !ok;
-      $("ingest-button").hidden = !ok;
-      $("ingest-button").disabled = false;
+      $("open-review-button").hidden = !ok;
       $("upload-result").hidden = false;
       $("upload-form").reset();
       loadUploadView().catch(() => null);
@@ -512,39 +515,287 @@
     }
   }
 
-  async function runIngest() {
-    const pending = state.pendingIngest;
-    if (!pending) return;
+  // ---------- review ekstraksi ----------
 
-    $("ingest-button").disabled = true;
-    status($("ingest-status"), "Memotong teks dan membuat embedding… (dokumen panjang bisa memakan beberapa menit)", "info");
+  const REVIEW_LABELS = {
+    needs_review: ["perlu review", "warn"],
+    approved: ["disetujui", "ok"],
+    rejected: ["ditolak", "error"],
+  };
+
+  const ACTION_LABELS = {
+    approve: "menyetujui",
+    reject: "menolak",
+    correct: "mengoreksi teks",
+    unpublish: "menarik dari pencarian",
+    migrate: "migrasi sistem",
+    publish: "memasukkan ke pencarian",
+  };
+
+  function reviewBadge(value) {
+    const [label, kind] = REVIEW_LABELS[value] || [value || "—", "muted"];
+    return `<span class="badge badge-${kind}">${F.escapeHtml(label)}</span>`;
+  }
+
+  function formatDateTime(value) {
+    if (!value) return "—";
+    return new Date(value).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function reviewerName() {
+    return $("reviewer-name").value.trim();
+  }
+
+  async function refreshReviewCount() {
+    if (!state.organizationId) return;
+    try {
+      const queue = await api(`/reviews/${query({ organization_id: state.organizationId, status: "needs_review" })}`);
+      const badge = $("review-count");
+      badge.textContent = String(queue.length);
+      badge.hidden = queue.length === 0;
+      badge.title = `${queue.length} teks menunggu review`;
+    } catch (_) {
+      /* lencana hanya pelengkap */
+    }
+  }
+
+  async function loadReviewQueue() {
+    if (!state.organizationId) return;
+    const filter = $("review-filter").value;
+    const body = $("review-body");
+    status($("review-status"), "Memuat antrean review…", "info");
 
     try {
+      const items = await api(`/reviews/${query({ organization_id: state.organizationId, status: filter })}`);
+      body.innerHTML = "";
+
+      if (!items.length) {
+        const empty = filter === "needs_review"
+          ? "Tidak ada teks yang menunggu review."
+          : "Tidak ada teks dengan status ini.";
+        status($("review-status"), empty, filter === "needs_review" ? "" : "warn");
+        return;
+      }
+
+      status($("review-status"), `${items.length} teks hasil ekstraksi.`, "");
+      const selected = state.review.detail && state.review.detail.id;
+      body.innerHTML = items
+        .map(
+          (item) => `
+          <tr${item.id === selected ? ' class="selected"' : ""}>
+            <th scope="row">${F.escapeHtml(item.document_title)}
+              <div class="meta"><span class="chip chip-muted">${F.escapeHtml(item.document_type)}</span>
+              <span class="chip chip-muted" title="Metode ekstraksi">${F.escapeHtml(item.extraction_method)}</span>
+              <span class="chip chip-muted">${item.character_count.toLocaleString("id-ID")} karakter</span>
+              ${item.has_correction ? '<span class="chip">dikoreksi</span>' : ""}</div>
+            </th>
+            <td>v${item.version_number}</td>
+            <td>${reviewBadge(item.review_status)}</td>
+            <td>${item.chunk_count ? `${item.chunk_count} potongan` : '<span class="missing" title="Belum masuk indeks pencarian">belum</span>'}</td>
+            <td>${item.reviewed_by ? `${F.escapeHtml(item.reviewed_by)}<br><small>${F.escapeHtml(formatDateTime(item.reviewed_at))}</small>` : "—"}</td>
+            <td><button type="button" class="secondary" data-review-id="${item.id}">Buka</button></td>
+          </tr>`
+        )
+        .join("");
+    } catch (error) {
+      status($("review-status"), F.escapeHtml(error.message), "error");
+    }
+  }
+
+  function reviewIsDirty() {
+    const detail = state.review.detail;
+    return Boolean(detail) && $("review-text").value !== state.review.baseline;
+  }
+
+  function updateDirty() {
+    const dirty = reviewIsDirty();
+    const detail = state.review.detail;
+    $("review-dirty").hidden = !dirty;
+    if (!detail) return;
+
+    // Teks yang sudah disetujui hanya perlu disimpan ulang bila dikoreksi.
+    const approved = detail.review_status === "approved";
+    $("approve-button").hidden = approved && !dirty;
+    $("approve-button").textContent = dirty
+      ? (approved ? "Simpan koreksi & setujui ulang" : "Simpan koreksi & setujui")
+      : "Setujui";
+  }
+
+  function closeReview(force) {
+    if (!force && reviewIsDirty() && !window.confirm("Perubahan teks belum disimpan. Tetap tutup?")) return false;
+    state.review.detail = null;
+    $("review-detail").hidden = true;
+    document.querySelectorAll("#review-body tr.selected").forEach((row) => row.classList.remove("selected"));
+    return true;
+  }
+
+  function structureHint(method) {
+    if (method === "pypdf-paged") return "Satu bagian per halaman PDF. Penanda batas halaman menentukan nomor halaman, jadi jangan dihapus atau ditambah.";
+    if (method === "openpyxl-rows") return "Satu bagian per sheet. Baris pertama adalah nama sheet; setiap baris diawali nomor baris lalu tab. Ubah isi sel saja.";
+    if (method === "python-docx-blocks") return "Satu blok per paragraf/baris tabel, dipisah baris kosong. Jangan menambah atau menghapus baris kosong pemisah.";
+    return "Teks polos tanpa penanda lokasi.";
+  }
+
+  function renderReview(detail) {
+    state.review.detail = detail;
+    const editable = F.toEditable(detail.reviewed_content ?? detail.content);
+    state.review.baseline = editable;
+
+    $("review-detail-title").textContent = detail.document_title;
+    $("review-detail-meta").innerHTML = [
+      `<span class="chip chip-muted">${F.escapeHtml(detail.document_type)}</span>`,
+      `<span class="chip chip-muted">versi ${detail.version_number}</span>`,
+      `<span class="chip chip-muted">metode <code>${F.escapeHtml(detail.extraction_method)}</code></span>`,
+      reviewBadge(detail.review_status),
+      detail.chunk_count
+        ? `<span class="badge badge-info">${detail.chunk_count} potongan di pencarian</span>`
+        : `<span class="badge badge-muted">belum di pencarian</span>`,
+    ].join(" ");
+
+    $("review-warnings").innerHTML = detail.warnings.length
+      ? `<div class="notice notice-warn"><strong>Perlu diperhatikan:</strong><ul>${detail.warnings
+          .map((w) => `<li>${F.escapeHtml(w)}</li>`)
+          .join("")}</ul></div>`
+      : `<div class="notice">Tidak ada masalah kualitas yang terdeteksi otomatis. Tetap baca sekilas sebelum menyetujui.</div>`;
+
+    $("review-structure-hint").textContent = structureHint(detail.extraction_method);
+    $("review-text").value = editable;
+    $("review-raw").textContent = F.toEditable(detail.content);
+    $("review-raw-wrap").hidden = detail.reviewed_content === null;
+    $("review-reset").hidden = detail.reviewed_content === null;
+    $("review-note").value = "";
+
+    const approved = detail.review_status === "approved";
+    $("reject-button").hidden = detail.review_status === "rejected";
+    $("publish-button").hidden = !approved;
+    $("publish-button").textContent = detail.chunk_count ? "Indeks ulang" : "Masukkan ke pencarian";
+
+    $("review-history").innerHTML = detail.history.length
+      ? detail.history
+          .map(
+            (h) => `<li><strong>${F.escapeHtml(h.reviewer)}</strong> ${F.escapeHtml(ACTION_LABELS[h.action] || h.action)}
+              · ${F.escapeHtml(formatDateTime(h.created_at))}${h.note ? ` — ${F.escapeHtml(h.note)}` : ""}</li>`
+          )
+          .join("")
+      : '<li class="empty">Belum ada tindakan.</li>';
+
+    updateDirty();
+    $("review-detail").hidden = false;
+    document.querySelectorAll("#review-body tr").forEach((row) => {
+      const button = row.querySelector("[data-review-id]");
+      row.classList.toggle("selected", Boolean(button) && Number(button.dataset.reviewId) === detail.id);
+    });
+  }
+
+  async function openReview(id) {
+    if (state.review.detail && state.review.detail.id !== id && !closeReview(false)) return;
+    status($("review-action-status"), "");
+    try {
+      renderReview(await api(`/reviews/${id}`));
+      $("review-detail").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (error) {
+      status($("review-status"), F.escapeHtml(error.message), "error");
+    }
+  }
+
+  function setReviewBusy(busy) {
+    state.review.busy = busy;
+    ["approve-button", "reject-button", "publish-button", "review-close"].forEach((id) => ($(id).disabled = busy));
+  }
+
+  async function reviewAction(kind) {
+    const detail = state.review.detail;
+    if (!detail || state.review.busy) return;
+
+    const reviewer = reviewerName();
+    if (!reviewer) {
+      status($("review-action-status"), "Isi nama reviewer di bagian atas terlebih dahulu.", "warn");
+      $("reviewer-name").focus();
+      return;
+    }
+    remember("dca.reviewer", reviewer);
+
+    const note = $("review-note").value.trim();
+    let path;
+    let payload;
+
+    if (kind === "reject") {
+      if (!note) {
+        status($("review-action-status"), "Tulis alasan penolakan di kolom catatan.", "warn");
+        $("review-note").focus();
+        return;
+      }
+      if (detail.chunk_count && !window.confirm(`Menolak akan menarik ${detail.chunk_count} potongan dari pencarian. Lanjutkan?`)) return;
+      path = `/reviews/${detail.id}/reject`;
+      payload = { reviewer, note };
+    } else {
+      const text = F.fromEditable($("review-text").value);
+      const current = detail.reviewed_content ?? detail.content;
+      if (text !== current && detail.chunk_count &&
+          !window.confirm("Teks ini sudah ada di pencarian. Mengoreksinya akan menarik potongan lama; kamu perlu memasukkannya lagi. Lanjutkan?")) return;
+      path = `/reviews/${detail.id}/approve`;
+      payload = { reviewer, note: note || null, corrected_content: text !== current ? text : null };
+    }
+
+    setReviewBusy(true);
+    status($("review-action-status"), "Menyimpan…", "info");
+    try {
+      const updated = await api(path, { method: "POST", body: JSON.stringify(payload) });
+      renderReview(updated);
+      let message = kind === "reject" ? "Teks ditolak dan tidak akan muncul di pencarian." : "Teks disetujui.";
+      if (kind !== "reject" && !updated.chunk_count) message += " Klik “Masukkan ke pencarian” agar bisa dicari.";
+      if (updated.cleanup_warning) message += ` Catatan: ${updated.cleanup_warning}`;
+      status($("review-action-status"), F.escapeHtml(message), updated.cleanup_warning ? "warn" : "");
+      state.catalogLoadedFor = null;
+      loadReviewQueue();
+      refreshReviewCount();
+    } catch (error) {
+      status($("review-action-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
+  async function publishReviewed() {
+    const detail = state.review.detail;
+    if (!detail || state.review.busy) return;
+    if (reviewIsDirty()) {
+      status($("review-action-status"), "Ada perubahan teks yang belum disimpan. Setujui dulu koreksinya.", "warn");
+      return;
+    }
+
+    setReviewBusy(true);
+    status($("review-action-status"), "Memotong teks dan membuat embedding… (dokumen panjang bisa memakan beberapa menit)", "info");
+    try {
       const result = await api(
-        `/documents/${pending.documentId}/versions/${pending.versionId}/extracted-contents/${pending.extractedId}/ingest`,
+        `/documents/${detail.document_id}/versions/${detail.document_version_id}/extracted-contents/${detail.id}/ingest`,
         { method: "POST" }
       );
-      state.pendingIngest = null;
+      renderReview(await api(`/reviews/${detail.id}`));
       let message = `Selesai: ${result.chunk_count} potongan masuk ke indeks pencarian.`;
-      if (result.cleanup_warning) message += ` Catatan: ${F.escapeHtml(result.cleanup_warning)}`;
-      status($("ingest-status"), message, result.cleanup_warning ? "warn" : "");
-      $("ingest-button").hidden = true;
+      if (result.cleanup_warning) message += ` Catatan: ${result.cleanup_warning}`;
+      status($("review-action-status"), F.escapeHtml(message), result.cleanup_warning ? "warn" : "");
+      state.catalogLoadedFor = null;
+      loadReviewQueue();
     } catch (error) {
-      $("ingest-button").disabled = false;
-      status($("ingest-status"), `Gagal: ${F.escapeHtml(error.message)}`, "error");
+      status($("review-action-status"), `Gagal: ${F.escapeHtml(error.message)}`, "error");
+    } finally {
+      setReviewBusy(false);
     }
   }
 
   // ---------- navigasi ----------
 
   function showTab(name) {
-    ["search", "catalog", "upload"].forEach((tab) => {
+    ["search", "catalog", "upload", "review"].forEach((tab) => {
       const active = tab === name;
       $(`tab-${tab}`).setAttribute("aria-selected", String(active));
       $(`view-${tab}`).hidden = !active;
     });
+    $(`tab-${name}`).scrollIntoView({ block: "nearest", inline: "nearest" });
     if (name === "catalog") loadCatalog();
     if (name === "upload") wrap(loadUploadView)();
+    if (name === "review") loadReviewQueue();
   }
 
   function wrap(fn) {
@@ -560,7 +811,32 @@
       radio.addEventListener("change", onUploadModeChange)
     );
     $("upload-form").addEventListener("submit", runUpload);
-    $("ingest-button").addEventListener("click", runIngest);
+    $("open-review-button").addEventListener("click", () => {
+      const id = state.lastUploadedContentId;
+      showTab("review");
+      if (id) openReview(id);
+    });
+
+    $("tab-review").addEventListener("click", () => showTab("review"));
+    $("review-filter").addEventListener("change", loadReviewQueue);
+    $("review-body").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-review-id]");
+      if (button) openReview(Number(button.dataset.reviewId));
+    });
+    $("review-close").addEventListener("click", () => closeReview(false));
+    $("review-text").addEventListener("input", updateDirty);
+    $("review-reset").addEventListener("click", () => {
+      if (!state.review.detail) return;
+      $("review-text").value = F.toEditable(state.review.detail.content);
+      updateDirty();
+    });
+    $("approve-button").addEventListener("click", () => reviewAction("approve"));
+    $("reject-button").addEventListener("click", () => reviewAction("reject"));
+    $("publish-button").addEventListener("click", publishReviewed);
+    $("reviewer-name").value = recall("dca.reviewer") || "";
+    window.addEventListener("beforeunload", (event) => {
+      if (reviewIsDirty()) event.preventDefault();
+    });
     $("org-select").addEventListener("change", wrap((e) => selectOrganization(Number(e.target.value))));
     ["period-select", "division-select", "program-select"].forEach((id) =>
       $(id).addEventListener("change", onContextChange)
