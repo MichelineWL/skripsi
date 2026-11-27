@@ -46,6 +46,7 @@ try {
     $env:QDRANT_COLLECTION_NAME = "uat_fkd_chunks"
     $env:SOURCE_STORAGE_PATH = Join-Path $uat "sources"
     $env:ANSWER_LOG_PATH = Join-Path $uat "answer_logs.jsonl"
+    $env:UAT_RESPONSE_PATH = Join-Path (Split-Path $uat -Parent) "uat_responses/responses.jsonl"
     $env:CHECKLIST_REQUIRED_TYPES = '["struktur_panitia","timeline","alur_kerja","notulensi_evaluasi","catatan_handover","laporan_keuangan","kontak_vendor"]'
     $env:OPENBLAS_NUM_THREADS = "1"
 

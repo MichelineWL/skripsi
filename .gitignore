@@ -62,5 +62,6 @@ evaluation/*
 !evaluation/seed_uat_fkd.py
 
 # Database, indeks, dan berkas UAT (dibangkitkan oleh seed_uat_fkd.py)
-uat/
-uat_backup/
+/uat/
+/uat_backup/
+/uat_responses/

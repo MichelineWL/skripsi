@@ -28,6 +28,13 @@ class Settings(BaseSettings):
     # untuk mematikan.
     answer_log_path: str = "storage/answer_logs.jsonl"
 
+    # Formulir UAT (/uat/): jawaban peserta disimpan sebagai JSONL di luar
+    # folder data UAT agar tidak ikut dipindahkan saat reset.
+    uat_response_path: str = "storage/uat_responses.jsonl"
+    # Token untuk mengunduh jawaban (GET /uat/responses?token=...). Kosong
+    # berarti unduhan dimatikan.
+    uat_export_token: str = ""
+
     # Embedding rate control
     embedding_batch_size: int = 4
     embedding_tokens_per_minute: int = 24000

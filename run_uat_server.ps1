@@ -14,6 +14,7 @@ $env:QDRANT_PATH = "uat/qdrant"
 $env:QDRANT_COLLECTION_NAME = "uat_fkd_chunks"
 $env:SOURCE_STORAGE_PATH = "uat/sources"
 $env:ANSWER_LOG_PATH = "uat/answer_logs.jsonl"
+$env:UAT_RESPONSE_PATH = "uat_responses/responses.jsonl"
 # Daftar acuan checklist untuk korpus FKD.
 $env:CHECKLIST_REQUIRED_TYPES = '["struktur_panitia","timeline","alur_kerja","notulensi_evaluasi","catatan_handover","laporan_keuangan","kontak_vendor"]'
 $env:OPENBLAS_NUM_THREADS = "1"

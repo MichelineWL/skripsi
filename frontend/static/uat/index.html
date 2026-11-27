@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pengujian Penerimaan Pengguna - Document Continuity Assistant</title>
+  <link rel="stylesheet" href="uat.css">
+</head>
+<body>
+  <header class="uat-header">
+    <div class="uat-header-inner">
+      <p class="uat-org">Fakultas Ilmu Komputer &middot; Universitas Indonesia</p>
+      <p class="uat-kicker">Instrumen Penelitian Tugas Akhir</p>
+    </div>
+  </header>
+
+  <div class="uat-progress" id="progress" hidden>
+    <div class="uat-progress-inner">
+      <span id="progress-label"></span>
+      <div class="uat-progress-track"><div class="uat-progress-bar" id="progress-bar"></div></div>
+    </div>
+  </div>
+
+  <main class="uat-main">
+    <form id="uat-form" novalidate>
+      <section class="uat-card" id="step"></section>
+      <p class="uat-error" id="step-error" role="alert" hidden></p>
+      <nav class="uat-nav" id="nav" hidden>
+        <button type="button" class="btn btn-secondary" id="back">Kembali</button>
+        <button type="submit" class="btn btn-primary" id="next">Lanjut</button>
+      </nav>
+    </form>
+  </main>
+
+  <footer class="uat-footer">
+    Fakultas Ilmu Komputer Universitas Indonesia
+  </footer>
+
+  <script src="uat.js"></script>
+</body>
+</html>
