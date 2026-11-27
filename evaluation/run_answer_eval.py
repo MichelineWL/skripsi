@@ -36,12 +36,15 @@ def ask(base_url, payload):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:
+        with urllib.request.urlopen(request, timeout=300) as response:
             return json.loads(response.read().decode("utf-8")), None
     except urllib.error.HTTPError as exc:
         return None, f"HTTP {exc.code}: {exc.read().decode('utf-8', 'replace')}"
     except urllib.error.URLError as exc:
         return None, f"Tidak dapat menghubungi server: {exc.reason}"
+    except (TimeoutError, OSError) as exc:
+        # Satu kasus gagal tidak boleh menghentikan seluruh run.
+        return None, f"Koneksi terputus atau timeout: {exc}"
 
 
 def source_codes(sources):

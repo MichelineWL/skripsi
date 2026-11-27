@@ -30,3 +30,17 @@ def test_case_file_is_balanced_between_sets():
     assert [c["id"] for c in cases] == [f"T{i}" for i in range(1, 11)]
     assert sum(c["set"] == "A" for c in cases) == sum(c["set"] == "B" for c in cases) == 5
     assert {c["expected_status"] for c in cases} <= {"answered", "partial", "insufficient_evidence", "conflict"}
+
+
+def test_timeout_is_recorded_not_raised(monkeypatch):
+    import evaluation.run_answer_eval as runner
+
+    def boom(*args, **kwargs):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(runner.urllib.request, "urlopen", boom)
+
+    result, error = runner.ask("http://x", {"question": "q"})
+
+    assert result is None
+    assert "timeout" in error
