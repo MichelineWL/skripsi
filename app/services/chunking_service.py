@@ -1,15 +1,39 @@
 
 import re
+from dataclasses import dataclass
 
 from app.models.chunk import Chunk
 from app.repositories.chunk_repository import ChunkRepository
 from app.repositories.extracted_content_repository import (
     ExtractedContentRepository,
 )
+from app.services.extraction_service import ExtractionService
 from app.core.exceptions import (
     BusinessRuleError,
     ResourceNotFoundError,
 )
+
+
+@dataclass(frozen=True)
+class ChunkDraft:
+    """Teks chunk beserta rentang lokasi sumbernya (jika diketahui).
+
+    Satuan lokasi bergantung format: halaman (PDF), blok (DOCX),
+    atau baris dalam sheet `scope` (XLSX).
+    """
+
+    content: str
+    start: int | None = None
+    end: int | None = None
+    scope: str | None = None
+
+
+# Satuan locator per metode ekstraksi: (tunggal, jamak).
+LOCATOR_UNITS = {
+    ExtractionService.PAGED_PDF_METHOD: ("page", "pages"),
+    ExtractionService.DOCX_METHOD: ("block", "blocks"),
+    ExtractionService.XLSX_METHOD: ("row", "rows"),
+}
 
 
 class ChunkingService:
@@ -44,19 +68,43 @@ class ChunkingService:
                 "Extracted content not found."
             )
 
-        content = self._preprocess_content(
-            extracted_content.content,
-            remove_preamble=remove_preamble,
-        )
+        method = extracted_content.extraction_method
 
-        if not content:
-            raise BusinessRuleError(
-                "Extracted content is empty."
+        if method in LOCATOR_UNITS:
+            if method == ExtractionService.PAGED_PDF_METHOD:
+                drafts = self._split_paged_content(
+                    extracted_content.content,
+                    remove_preamble=remove_preamble,
+                )
+            elif method == ExtractionService.DOCX_METHOD:
+                drafts = self._split_block_content(
+                    extracted_content.content
+                )
+            else:
+                drafts = self._split_sheet_content(
+                    extracted_content.content
+                )
+
+            if not drafts:
+                raise BusinessRuleError(
+                    "Extracted content is empty."
+                )
+        else:
+            # Konten lama (tanpa penanda halaman) tetap diproses
+            # dengan jalur yang sama seperti baseline.
+            content = self._preprocess_content(
+                extracted_content.content,
+                remove_preamble=remove_preamble,
             )
 
-        chunk_texts = self._split_content(content)
+            if not content:
+                raise BusinessRuleError(
+                    "Extracted content is empty."
+                )
 
-        if not chunk_texts:
+            drafts = self._split_units([(content, None)])
+
+        if not drafts:
             raise BusinessRuleError(
                 "No chunks could be generated."
             )
@@ -68,16 +116,25 @@ class ChunkingService:
                     extracted_content.document_version_id
                 ),
                 chunk_index=index,
-                content=chunk_text,
-                page_number=None,
-                locator=(
-                    f"extracted_content:"
-                    f"{extracted_content.id}:"
-                    f"chunk:{index}"
+                content=draft.content,
+                # Nomor halaman hanya bermakna untuk PDF.
+                page_number=(
+                    draft.start
+                    if method == ExtractionService.PAGED_PDF_METHOD
+                    else None
+                ),
+                locator=self._build_locator(
+                    extracted_content.id,
+                    index,
+                    draft,
+                    units=LOCATOR_UNITS.get(
+                        method,
+                        ("page", "pages"),
+                    ),
                 ),
                 vector_id=None,
             )
-            for index, chunk_text in enumerate(chunk_texts)
+            for index, draft in enumerate(drafts)
         ]
 
     def chunk_extracted_content(
@@ -115,6 +172,32 @@ class ChunkingService:
         )
 
     @staticmethod
+    def _build_locator(
+        extracted_content_id: int,
+        index: int,
+        draft: ChunkDraft,
+        units: tuple[str, str] = ("page", "pages"),
+    ) -> str:
+        locator = (
+            f"extracted_content:{extracted_content_id}:"
+            f"chunk:{index}"
+        )
+
+        if draft.scope is not None:
+            # Nama sheet Excel tidak boleh memuat ":".
+            locator = f"{locator}:sheet:{draft.scope}"
+
+        if draft.start is None:
+            return locator
+
+        singular, plural = units
+
+        if draft.start == draft.end:
+            return f"{locator}:{singular}:{draft.start}"
+
+        return f"{locator}:{plural}:{draft.start}-{draft.end}"
+
+    @staticmethod
     def _normalize_whitespace(content: str) -> str:
         """Collapse extraction-related whitespace into single spaces."""
         return re.sub(r"\s+", " ", content).strip()
@@ -132,17 +215,15 @@ class ChunkingService:
 
         return content
 
-    @classmethod
-    def _remove_document_preamble(
-        cls,
-        content: str,
-    ) -> str:
+    @staticmethod
+    def _find_preamble_end(content: str) -> int:
+        """Posisi kemunculan kedua heading PENDAHULUAN, atau 0."""
         heading = "PENDAHULUAN"
 
         first_position = content.find(heading)
 
         if first_position == -1:
-            return content
+            return 0
 
         second_position = content.find(
             heading,
@@ -150,10 +231,164 @@ class ChunkingService:
         )
 
         if second_position == -1:
+            return 0
+
+        return second_position
+
+    @classmethod
+    def _remove_document_preamble(
+        cls,
+        content: str,
+    ) -> str:
+        position = cls._find_preamble_end(content)
+
+        if position == 0:
             return content
 
-        return content[second_position:].strip()
+        return content[position:].strip()
 
+    @classmethod
+    def _split_paged_content(
+        cls,
+        content: str,
+        remove_preamble: bool = False,
+    ) -> list[ChunkDraft]:
+        separator = ExtractionService.PAGE_SEPARATOR
+
+        start = (
+            cls._find_preamble_end(content)
+            if remove_preamble
+            else 0
+        )
+
+        # Halaman yang terpotong oleh penghapusan preamble tetap
+        # dihitung agar nomor halaman sesuai dokumen asli.
+        first_page = content.count(separator, 0, start) + 1
+
+        units = []
+
+        for offset, page_text in enumerate(
+            content[start:].split(separator)
+        ):
+            normalized = cls._normalize_whitespace(page_text)
+
+            if normalized:
+                units.append((normalized, first_page + offset))
+
+        return cls._split_units(units)
+
+    @classmethod
+    def _split_block_content(
+        cls,
+        content: str,
+    ) -> list[ChunkDraft]:
+        """DOCX: blok bernomor 1.. sesuai urutan pada konten ekstraksi."""
+        blocks = [
+            block.strip()
+            for block in content.split(
+                ExtractionService.BLOCK_SEPARATOR
+            )
+            if block.strip()
+        ]
+
+        return cls._split_units(
+            [
+                (block, number)
+                for number, block in enumerate(blocks, start=1)
+            ]
+        )
+
+    @classmethod
+    def _parse_sheets(
+        cls,
+        content: str,
+    ) -> list[tuple[str, list[tuple[int, str]]]]:
+        sheets = []
+
+        for section in content.split(
+            ExtractionService.SHEET_SEPARATOR
+        ):
+            lines = [
+                line for line in section.split("\n") if line.strip()
+            ]
+
+            if len(lines) < 2:
+                continue
+
+            rows = []
+
+            for line in lines[1:]:
+                number, _, text = line.partition(
+                    ExtractionService.ROW_NUMBER_SEPARATOR
+                )
+
+                if number.strip().isdigit() and text.strip():
+                    rows.append((int(number), text.strip()))
+
+            if rows:
+                sheets.append((lines[0].strip(), rows))
+
+        return sheets
+
+    @classmethod
+    def _split_sheet_content(
+        cls,
+        content: str,
+    ) -> list[ChunkDraft]:
+        """XLSX: baris digabung per sheet tanpa overlap.
+
+        Baris adalah record utuh; nama sheet dicantumkan di awal setiap
+        chunk agar konteksnya tidak hilang saat retrieval.
+        """
+        drafts = []
+
+        for sheet_name, rows in cls._parse_sheets(content):
+            header = f"Sheet: {sheet_name}"
+
+            lines = []
+
+            for number, text in rows:
+                prefix = f"Baris {number}: "
+                max_text = (
+                    cls.MAX_CHUNK_SIZE - len(header) - len(prefix) - 1
+                )
+
+                for piece in cls._split_by_character(text, max_text):
+                    lines.append((number, prefix + piece))
+
+            current = []
+            current_length = len(header)
+
+            def flush():
+                if current:
+                    drafts.append(
+                        ChunkDraft(
+                            content="\n".join(
+                                [header, *(line for _, line in current)]
+                            ),
+                            start=current[0][0],
+                            end=current[-1][0],
+                            scope=sheet_name,
+                        )
+                    )
+
+            for number, line in lines:
+                added = len(line) + 1
+
+                if (
+                    current
+                    and current_length + added > cls.TARGET_CHUNK_SIZE
+                ):
+                    flush()
+                    current = []
+                    current_length = len(header)
+
+                current.append((number, line))
+                current_length += added
+
+            flush()
+
+        return drafts
 
     @classmethod
     def _split_content(
@@ -169,33 +404,119 @@ class ChunkingService:
             if paragraph.strip()
         ]
 
+        drafts = cls._split_units(
+            [(paragraph, None) for paragraph in paragraphs]
+        )
+
+        return [draft.content for draft in drafts]
+
+    @classmethod
+    def _split_units(
+        cls,
+        units: list[tuple[str, int | None]],
+    ) -> list[ChunkDraft]:
+        """Gabungkan unit teks (paragraf/halaman) menjadi chunk.
+
+        Setiap fragmen membawa nomor halamannya sehingga rentang
+        halaman chunk, termasuk teks overlap, dapat dihitung.
+        """
         fragments = []
 
-        for paragraph in paragraphs:
-            fragments.extend(
-                cls._split_long_text(paragraph)
-            )
+        for text, page in units:
+            text = text.strip()
 
-        chunks = []
-        current = ""
+            if not text:
+                continue
+
+            for fragment in cls._split_long_text(text):
+                fragments.append((fragment, page))
+
+        groups = []
+        current = []
+        current_length = 0
 
         for fragment in fragments:
             if not current:
-                current = fragment
+                current = [fragment]
+                current_length = len(fragment[0])
                 continue
 
-            candidate = f"{current}\n\n{fragment}"
+            candidate_length = (
+                current_length + 2 + len(fragment[0])
+            )
 
-            if len(candidate) <= cls.TARGET_CHUNK_SIZE:
-                current = candidate
+            if candidate_length <= cls.TARGET_CHUNK_SIZE:
+                current.append(fragment)
+                current_length = candidate_length
             else:
-                chunks.append(current.strip())
-                current = fragment
+                groups.append(current)
+                current = [fragment]
+                current_length = len(fragment[0])
 
         if current:
-            chunks.append(current.strip())
+            groups.append(current)
 
-        return cls._apply_overlap(chunks)
+        base_texts = [
+            "\n\n".join(text for text, _ in group).strip()
+            for group in groups
+        ]
+
+        drafts = []
+
+        for index, group in enumerate(groups):
+            text = base_texts[index]
+            pages = {page for _, page in group}
+
+            if index > 0:
+                overlap = cls._overlap_text(
+                    base_texts[index - 1],
+                    text,
+                )
+
+                if overlap:
+                    text = f"{overlap}\n\n{text}".strip()
+                    pages |= cls._suffix_pages(
+                        groups[index - 1],
+                        len(overlap),
+                    )
+
+            known_pages = [
+                page for page in pages if page is not None
+            ]
+
+            drafts.append(
+                ChunkDraft(
+                    content=text,
+                    start=(
+                        min(known_pages) if known_pages else None
+                    ),
+                    end=(
+                        max(known_pages) if known_pages else None
+                    ),
+                )
+            )
+
+        return drafts
+
+    @staticmethod
+    def _suffix_pages(
+        group: list[tuple[str, int | None]],
+        suffix_length: int,
+    ) -> set:
+        """Halaman yang tercakup oleh `suffix_length` karakter terakhir."""
+        pages = set()
+        remaining = suffix_length
+
+        for text, page in reversed(group):
+            pages.add(page)
+            remaining -= len(text)
+
+            if remaining <= 0:
+                break
+
+            remaining -= 2  # separator "\n\n"
+
+        return pages
 
     @classmethod
     def _split_long_text(
@@ -318,6 +639,32 @@ class ChunkingService:
 
         return " ".join(selected)
 
+    @classmethod
+    def _overlap_text(
+        cls,
+        previous_chunk: str,
+        current_chunk: str,
+    ) -> str:
+        """Overlap kalimat utuh dari chunk sebelumnya, atau ""."""
+        available_size = (
+            cls.MAX_CHUNK_SIZE
+            - len(current_chunk)
+            - 2  # separator "\n\n"
+        )
+
+        overlap = cls._get_sentence_overlap(
+            previous_chunk,
+            min(cls.CHUNK_OVERLAP, available_size),
+        )
+
+        if (
+            overlap
+            and len(f"{overlap}\n\n{current_chunk}".strip())
+            > cls.MAX_CHUNK_SIZE
+        ):
+            return ""
+
+        return overlap
 
     @classmethod
     def _apply_overlap(
@@ -330,18 +677,11 @@ class ChunkingService:
         result = [chunks[0]]
 
         for index in range(1, len(chunks)):
-            previous_chunk = chunks[index - 1]
             current_chunk = chunks[index]
 
-            available_size = (
-                cls.MAX_CHUNK_SIZE
-                - len(current_chunk)
-                - 2  # separator "\n\n"
-            )
-
-            overlap = cls._get_sentence_overlap(
-                previous_chunk,
-                min(cls.CHUNK_OVERLAP, available_size),
+            overlap = cls._overlap_text(
+                chunks[index - 1],
+                current_chunk,
             )
 
             merged = (
@@ -349,9 +689,6 @@ class ChunkingService:
                 if overlap
                 else current_chunk
             )
-
-            if len(merged) > cls.MAX_CHUNK_SIZE:
-                merged = current_chunk
 
             result.append(merged.strip())
 

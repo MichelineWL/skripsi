@@ -7,3 +7,5 @@ uvicorn==0.54.0
 sqlalchemy>=2.0,<3.0
 pydantic-settings>=2.16,<3.0
 pytest>=9.0,<10.0
+openpyxl==3.1.5
+python-docx==1.2.0
