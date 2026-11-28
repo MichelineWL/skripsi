@@ -160,8 +160,6 @@
     ["usia", "Saya berusia 18–23 tahun."],
     ["status", "Saya mahasiswa aktif atau alumni."],
     ["organisasi", "Saya pernah menjadi pengurus organisasi mahasiswa atau panitia kegiatan mahasiswa."],
-    ["independen", "Saya tidak terlibat dalam pembuatan prototipe ini."],
-    ["perangkat", "Saya mengisi formulir ini menggunakan komputer atau laptop."],
     ["sukarela", "Saya telah membaca penjelasan di atas dan bersedia ikut secara sukarela. Saya memahami bahwa saya dapat berhenti kapan saja."],
     ["data", "Saya mengizinkan jawaban saya digunakan untuk penelitian tanpa menampilkan nama saya."],
   ];
@@ -325,6 +323,7 @@
       <h1>Document Continuity Assistant untuk Serah Terima Kepanitiaan Organisasi Mahasiswa</h1>
       <p>Penelitian ini menguji apakah prototipe <i>Document Continuity Assistant</i> (DCA) membantu panitia baru menemukan, memahami, dan mengelola dokumen dari kepanitiaan sebelumnya. Prototipe menjawab pertanyaan berdasarkan dokumen yang tersedia dan menunjukkan sumbernya.</p>
       <p>Pengisian berlangsung sekitar <b>60 menit</b> dan terdiri atas <b>8 langkah</b>. Isian tersimpan otomatis di perangkat ini, sehingga Anda dapat beristirahat dan melanjutkan kembali.</p>
+      <p class="muted">Formulir dapat diisi melalui ponsel, tetapi laptop atau komputer disarankan karena beberapa tugas meminta Anda membuka dan mengunggah berkas.</p>
       ${resume}`;
   }
 
