@@ -82,8 +82,18 @@ def reject(
 
 @router.post("/{extracted_content_id}/interview", response_model=InterviewView)
 def start_interview(extracted_content_id: int, service: InterviewServiceDep):
-    """Tiga pertanyaan tentang hal yang belum tertulis di dokumen."""
+    """Membuka pemeriksaan; pertanyaan AI dibuat lewat endpoint questions."""
     return _handle(lambda: service.start(extracted_content_id))
+
+
+@router.post("/{extracted_content_id}/interview/questions", response_model=InterviewView)
+def generate_interview_questions(
+    extracted_content_id: int,
+    service: InterviewServiceDep,
+    regenerate: Annotated[bool, Query()] = False,
+):
+    """Minta AI menyusun tiga pertanyaan tentang hal yang belum tertulis."""
+    return _handle(lambda: service.generate_questions(extracted_content_id, regenerate=regenerate))
 
 
 @router.post("/{extracted_content_id}/complete", response_model=CompleteResponse)

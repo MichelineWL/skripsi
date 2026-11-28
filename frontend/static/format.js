@@ -117,9 +117,99 @@
     return ANSWER_STATUS[value] || { label: "Status tidak dikenal", kind: "muted", hint: "" };
   }
 
+  // Potongan sumber berisi teks hasil ekstraksi: baris tabel Word ditulis
+  // "Kolom: isi | Kolom: isi", baris Excel diawali "Baris N: ". Untuk
+  // pembaca, baris seperti itu ditampilkan sebagai tabel sungguhan.
+  const KEYED_CELL = /^([^:|]{1,60}):\s?(.*)$/;
+
+  function splitCells(line) {
+    return line.split(" | ").map((cell) => cell.trim());
+  }
+
+  function parseTableLine(line) {
+    const cells = splitCells(line);
+    const keyed = cells.map((cell) => cell.match(KEYED_CELL));
+    if (cells.length > 1 && keyed.every(Boolean)) {
+      return { kind: "keyed", cells: keyed.map((m) => [m[1].trim(), m[2].trim()]) };
+    }
+    if (cells.length > 1) return { kind: "plain", cells };
+    return null;
+  }
+
+  function tableHtml(rows) {
+    const columns = [];
+    rows.forEach((row) => {
+      if (row.kind === "keyed") row.cells.forEach(([key]) => { if (!columns.includes(key)) columns.push(key); });
+    });
+    // Baris judul tabel ("Waktu | Kegiatan | ...") tidak perlu diulang bila
+    // kolomnya sudah dipakai sebagai kepala tabel.
+    const body = rows.filter((row) => !(row.kind === "plain" && columns.length
+      && row.cells.every((cell) => columns.includes(cell))));
+    if (!columns.length) {
+      return `<table class="excerpt-table"><tbody>${body.map((row) =>
+        `<tr>${row.cells.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    }
+    const head = `<thead><tr>${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>`;
+    const lines = body.map((row) => {
+      if (row.kind === "plain") {
+        return `<tr>${columns.map((_, i) => `<td>${escapeHtml(row.cells[i] || "")}</td>`).join("")}</tr>`;
+      }
+      const values = new Map(row.cells);
+      return `<tr>${columns.map((c) => `<td>${escapeHtml(values.get(c) || "")}</td>`).join("")}</tr>`;
+    }).join("");
+    return `<table class="excerpt-table">${head}<tbody>${lines}</tbody></table>`;
+  }
+
+  function excerptHtml(text) {
+    const out = [];
+    let table = [];
+    let paragraph = [];
+    const flushTable = () => { if (table.length) out.push(tableHtml(table)); table = []; };
+    const flushParagraph = () => {
+      if (paragraph.length) out.push(`<p>${paragraph.map(escapeHtml).join("<br>")}</p>`);
+      paragraph = [];
+    };
+
+    String(text ?? "").replace(/\r\n/g, "\n").split("\n").forEach((raw) => {
+      let line = raw.trim();
+      if (!line) {
+        flushParagraph();
+        return;
+      }
+      const sheet = line.match(/^Sheet:\s*(.+)$/);
+      if (sheet) {
+        flushParagraph();
+        flushTable();
+        out.push(`<p class="excerpt-label">Sheet ${escapeHtml(sheet[1])}</p>`);
+        return;
+      }
+      line = line.replace(/^Baris \d+:\s*/, "");
+      const heading = line.match(/^#{1,6}\s+(.+)$/);
+      if (heading) {
+        flushParagraph();
+        flushTable();
+        out.push(`<p class="excerpt-heading">${escapeHtml(heading[1])}</p>`);
+        return;
+      }
+      const row = parseTableLine(line);
+      if (row) {
+        flushParagraph();
+        table.push(row);
+        return;
+      }
+      flushTable();
+      // Sel tunggal Excel ("A: teks") cukup ditampilkan isinya.
+      const single = line.match(/^[A-Z]{1,3}:\s(.+)$/);
+      paragraph.push(single ? single[1] : line);
+    });
+    flushParagraph();
+    flushTable();
+    return out.join("");
+  }
+
   const api = {
     parseLocator, formatLocator, escapeHtml, queryTerms, highlight, formatScore,
-    toEditable, fromEditable, BOUNDARY, answerStatus,
+    toEditable, fromEditable, BOUNDARY, answerStatus, excerptHtml,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

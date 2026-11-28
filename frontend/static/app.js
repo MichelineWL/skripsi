@@ -216,7 +216,7 @@
       <li>
         <details class="excerpt">
           <summary><span class="src-num">[${source.number}]</span> ${sourceLine(source)}</summary>
-          <p>${F.escapeHtml(source.excerpt)}</p>
+          <div class="excerpt-body">${F.excerptHtml(source.excerpt)}</div>
         </details>
       </li>`).join("");
   }
@@ -436,22 +436,25 @@
       box.hidden = true;
       return;
     }
-    const found = counted.filter((item) => item.status === "found").length;
-    const missing = [...new Set(counted.filter((i) => i.status === "missing").map((i) => i.label.replace(/_/g, " ")))];
-    const pending = [...new Set(counted.filter((i) => i.status === "needs_review").map((i) => i.label.replace(/_/g, " ")))];
-    const percent = Math.round((found / counted.length) * 100);
+    const labels = (status) => [...new Set(counted.filter((i) => i.status === status).map((i) => i.label.replace(/_/g, " ")))];
+    const present = labels("found");
+    const missing = labels("missing");
+    const pending = labels("needs_review");
+    const total = present.length + missing.length + pending.length;
+    const percent = total ? Math.round((present.length / total) * 100) : 0;
+    const chips = (list, cls) => list.map((label) => `<span class="chip ${cls}">${F.escapeHtml(label)}</span>`).join(" ");
     box.innerHTML = `
       <div class="completeness-head">
-        <strong>Kelengkapan dokumen</strong>
-        <span>${found} dari ${counted.length}</span>
+        <strong>Kelengkapan dokumen wajib</strong>
+        <span>${present.length} dari ${total} jenis sudah ada</span>
       </div>
-      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${counted.length}" aria-valuenow="${found}">
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${present.length}">
         <span style="width:${percent}%"></span>
       </div>
-      ${missing.length ? `<p class="completeness-line">Belum ada: ${missing
-        .map((label) => `<span class="chip chip-missing">${F.escapeHtml(label)}</span>`).join(" ")}</p>` : ""}
-      ${pending.length ? `<p class="completeness-line">Menunggu pemeriksaan: ${pending
-        .map((label) => `<span class="chip">${F.escapeHtml(label)}</span>`).join(" ")}</p>` : ""}`;
+      ${present.length ? `<p class="completeness-line">Sudah ada: ${chips(present, "chip-ok")}</p>` : ""}
+      ${missing.length ? `<p class="completeness-line">Belum ada: ${chips(missing, "chip-missing")}</p>` : ""}
+      ${pending.length ? `<p class="completeness-line">Menunggu pemeriksaan: ${chips(pending, "")}</p>` : ""}
+      <p class="hint">Dihitung per jenis dokumen yang wajib diserahkan. Dokumen lain, misalnya rundown, tidak ikut dihitung.</p>`;
     box.hidden = false;
   }
 
@@ -817,19 +820,58 @@
     return detail && detail.review_status === "approved" ? "Simpan perubahan" : "Simpan dan jadikan siap ditanya";
   }
 
-  function renderQuestions(interview) {
+  const AI_ICON = `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
+
+  function renderQuestions(interview, error) {
     const box = $("review-questions");
-    box.innerHTML = interview.questions.map((q) => `
-      <label class="question">
-        <span>${F.escapeHtml(q.text)}</span>
-        <textarea rows="2" maxlength="5000" data-question-id="${q.id}"
-          data-saved="${F.escapeHtml(q.answer)}">${F.escapeHtml(q.answer)}</textarea>
-      </label>`).join("");
+    const hasQuestions = interview.questions.length > 0;
+    const answered = interview.questions.some((q) => q.answer);
+    const failure = error ? `<p class="notice notice-warn">${F.escapeHtml(error)}</p>` : "";
+
+    if (!hasQuestions) {
+      $("review-questions-hint").textContent =
+        "AI akan membaca isi dokumen, lalu menyusun tiga pertanyaan tentang hal penting yang belum tertulis. Bagian ini boleh dilewati.";
+      box.innerHTML = `${failure}
+        <button type="button" class="primary ai-generate" data-generate-questions>${AI_ICON} Buat pertanyaan dengan AI</button>`;
+    } else {
+      $("review-questions-hint").textContent = interview.generated_by === "template"
+        ? "Pertanyaan umum. Jawab sebisanya, boleh dikosongkan."
+        : "Pertanyaan ini dibuat AI dari isi dokumen. Jawab sebisanya, boleh dikosongkan.";
+      box.innerHTML = interview.questions.map((q) => `
+        <label class="question">
+          <span>${F.escapeHtml(q.text)}</span>
+          <textarea rows="2" maxlength="5000" data-question-id="${q.id}"
+            data-saved="${F.escapeHtml(q.answer)}">${F.escapeHtml(q.answer)}</textarea>
+        </label>`).join("") + failure + (answered ? "" : `
+        <button type="button" class="link-button ai-regenerate" data-generate-questions data-regenerate="1">${AI_ICON} Buat ulang pertanyaan</button>`);
+    }
     $("review-extra").value = interview.extra_info || "";
     $("review-extra").dataset.saved = interview.extra_info || "";
-    $("review-questions-hint").textContent = interview.generated_by === "template"
-      ? "Model AI sedang tidak tersedia, jadi ini pertanyaan umum. Jawab sebisanya, boleh dikosongkan."
-      : "Pertanyaan ini dibuat sistem dari isi dokumen. Jawab sebisanya, boleh dikosongkan.";
+  }
+
+  async function generateQuestions(regenerate) {
+    const detail = state.review.detail;
+    if (!detail || state.review.busy) return;
+    if (regenerate) {
+      const typed = [...$("review-questions").querySelectorAll("textarea")].some((t) => t.value.trim());
+      if (typed && !window.confirm("Jawaban yang sudah diketik akan hilang. Buat ulang pertanyaan?")) return;
+    }
+    const id = detail.id;
+    state.review.busy = true;
+    $("review-submit").disabled = true;
+    $("review-questions").innerHTML = `<div class="thinking"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      AI sedang membaca dokumen dan menyusun pertanyaan…</div>`;
+    try {
+      const interview = await api(`/reviews/${id}/interview/questions${regenerate ? "?regenerate=true" : ""}`, { method: "POST" });
+      if (!state.review.detail || state.review.detail.id !== id) return;
+      state.review.interview = interview;
+      renderQuestions(interview);
+    } catch (error) {
+      if (state.review.detail && state.review.detail.id === id) renderQuestions(state.review.interview, error.message);
+    } finally {
+      state.review.busy = false;
+      $("review-submit").disabled = false;
+    }
   }
 
   function renderReviewHistory(detail) {
@@ -859,8 +901,7 @@
 
       renderPreviewInto($("review-preview"), detail.document_id, detail.document_version_id);
 
-      $("review-questions").innerHTML = `<div class="thinking"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        Sistem sedang membaca dokumen dan menyiapkan pertanyaan…</div>`;
+      $("review-questions").innerHTML = "";
       $("review-submit").disabled = true;
       const interview = await api(`/reviews/${id}/interview`, { method: "POST" });
       if (!state.review.detail || state.review.detail.id !== id) return;
@@ -1297,6 +1338,10 @@
     });
     $("review-close").addEventListener("click", () => closeReview(false));
     $("review-form").addEventListener("submit", submitReview);
+    $("review-questions").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-generate-questions]");
+      if (button) generateQuestions(Boolean(button.dataset.regenerate));
+    });
     document.querySelectorAll('input[name="review-correct"]').forEach((radio) =>
       radio.addEventListener("change", onCorrectChange)
     );

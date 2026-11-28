@@ -8,7 +8,7 @@ from app.models.document import Document
 from app.models.document_version import DocumentVersion
 from app.models.extracted_content import ExtractedContent
 from app.models.organization import Organization
-from app.services.interview_service import TEMPLATE_QUESTIONS, InterviewService
+from app.services.interview_service import InterviewService
 
 
 class FakeQuestions:
@@ -60,34 +60,60 @@ def setup(db_session):
     return {"svc": svc, "content": content, "questions": questions, "ingestion": ingestion, "db": db_session}
 
 
-def test_start_creates_three_questions_once(setup):
-    svc, content = setup["svc"], setup["content"]
+def test_start_does_not_call_ai(setup):
+    view = setup["svc"].start(setup["content"].id)
 
-    first = svc.start(content.id)
-    again = svc.start(content.id)
+    assert view["questions"] == []
+    assert view["generated_by"] is None
+    assert setup["questions"].calls == []
+
+
+def test_generate_creates_three_questions_once(setup):
+    svc, content = setup["svc"], setup["content"]
+    svc.start(content.id)
+
+    first = svc.generate_questions(content.id)
+    again = svc.generate_questions(content.id)
+    reopened = svc.start(content.id)
 
     assert first["generated_by"] == "model"
     assert [q["text"] for q in first["questions"]] == setup["questions"].questions
     assert [q["id"] for q in again["questions"]] == [q["id"] for q in first["questions"]]
+    assert [q["id"] for q in reopened["questions"]] == [q["id"] for q in first["questions"]]
     assert len(setup["questions"].calls) == 1  # tidak memanggil model lagi
-    assert again["generated_by"] == "model"
     assert setup["questions"].calls[0][2] == "Target peserta 400 orang."
 
 
-def test_start_falls_back_to_templates_when_model_fails(setup):
+def test_generate_failure_has_no_template_fallback(setup):
     setup["svc"]._question_generator = FakeQuestions(fail=True)
 
-    view = setup["svc"].start(setup["content"].id)
+    with pytest.raises(BusinessRuleError, match="AI belum berhasil"):
+        setup["svc"].generate_questions(setup["content"].id)
+    assert setup["svc"].start(setup["content"].id)["questions"] == []
 
-    assert view["generated_by"] == "template"
-    assert [q["text"] for q in view["questions"]] == TEMPLATE_QUESTIONS
-    # Dibuka ulang: tetap dikenali sebagai pertanyaan cadangan.
-    assert setup["svc"].start(setup["content"].id)["generated_by"] == "template"
+
+def test_regenerate_replaces_unanswered_questions_only(setup):
+    svc, content = setup["svc"], setup["content"]
+    first = svc.generate_questions(content.id)
+    svc._question_generator = FakeQuestions(["Baru 1?", "Baru 2?", "Baru 3?"])
+
+    second = svc.generate_questions(content.id, regenerate=True)
+    assert [q["text"] for q in second["questions"]] == ["Baru 1?", "Baru 2?", "Baru 3?"]
+    assert first["questions"][0]["text"] == "Kenapa target 400?"
+
+    svc.complete(content.id, reviewer="A", answers={second["questions"][0]["id"]: "jawab"})
+    with pytest.raises(BusinessRuleError, match="sudah dijawab"):
+        svc.generate_questions(content.id, regenerate=True)
+
+
+def test_complete_without_questions_still_approves(setup):
+    out = setup["svc"].complete(setup["content"].id, reviewer="A", answers={})
+    assert out["status"] == "ready" and out["answered"] == 0
 
 
 def test_complete_saves_answers_approves_and_indexes_notes(setup):
     svc, content = setup["svc"], setup["content"]
-    q = svc.start(content.id)["questions"]
+    q = svc.generate_questions(content.id)["questions"]
 
     out = svc.complete(content.id, reviewer="Ketua 2026",
                        answers={q[0]["id"]: "Mengikuti kapasitas Aula Gedung B.", q[1]["id"]: "  "},
@@ -109,7 +135,7 @@ def test_complete_saves_answers_approves_and_indexes_notes(setup):
 
 def test_complete_again_replaces_previous_answers(setup):
     svc, content = setup["svc"], setup["content"]
-    q = svc.start(content.id)["questions"]
+    q = svc.generate_questions(content.id)["questions"]
     svc.complete(content.id, reviewer="A", answers={q[0]["id"]: "lama"})
     out = svc.complete(content.id, reviewer="B", answers={q[0]["id"]: "baru"})
 
@@ -132,7 +158,8 @@ def test_api_endpoints(setup):
     try:
         client = TestClient(app)
         content_id = setup["content"].id
-        view = client.post(f"/reviews/{content_id}/interview").json()
+        assert client.post(f"/reviews/{content_id}/interview").json()["questions"] == []
+        view = client.post(f"/reviews/{content_id}/interview/questions").json()
         assert len(view["questions"]) == 3
 
         response = client.post(f"/reviews/{content_id}/complete", json={
@@ -143,6 +170,9 @@ def test_api_endpoints(setup):
         assert response.json()["answered"] == 1
 
         assert client.post("/reviews/999999/interview").status_code == 404
+        # Sudah dijawab dan disimpan: tidak boleh dibuat ulang.
+        locked = client.post(f"/reviews/{content_id}/interview/questions?regenerate=true")
+        assert locked.status_code == 422 and "sudah dijawab" in locked.json()["detail"]
         assert client.post(f"/reviews/{content_id}/complete", json={"reviewer": "", "answers": []}).status_code == 422
     finally:
         app.dependency_overrides.clear()

@@ -176,6 +176,13 @@ button.primary:disabled { opacity: 0.6; cursor: progress; }
 .excerpt summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); }
 .excerpt p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.92rem; }
 .excerpt .trace { font-size: 0.75rem; color: var(--muted); }
+.excerpt-body { margin-top: 8px; overflow-x: auto; }
+.excerpt-body p { white-space: normal; }
+.excerpt-heading { font-weight: 600; }
+.excerpt-label { font-size: 0.8rem; color: var(--muted); }
+.excerpt-table { border-collapse: collapse; margin: 8px 0; font-size: 0.85rem; min-width: 60%; }
+.excerpt-table th, .excerpt-table td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.excerpt-table th { background: var(--bg); font-weight: 600; }
 mark { background: var(--mark); color: inherit; padding: 0 1px; border-radius: 2px; }
 code { font-size: 0.75rem; overflow-wrap: anywhere; }
 
@@ -424,6 +431,7 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
 .progress span { display: block; height: 100%; background: var(--accent); }
 .completeness-line { margin: 8px 0 0; color: var(--muted); }
 .chip-missing { background: var(--warn-bg); }
+.chip-ok { background: var(--ok-bg); }
 .checklist-details { margin-top: 24px; }
 
 .upload-dialog { width: min(460px, 94vw); }
@@ -535,3 +543,11 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
   .review-grid { grid-template-columns: 1fr; }
   .review-preview { height: 50vh; }
 }
+
+/* Pemeriksaan: tombol pertanyaan AI */
+.ai-generate { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; }
+.link-button {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 8px;
+  background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; cursor: pointer;
+}
+.link-button:hover { text-decoration: underline; }

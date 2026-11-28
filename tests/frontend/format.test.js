@@ -73,3 +73,29 @@ test("label status jawaban", () => {
   assert.equal(F.answerStatus("conflict").label, "Sumber bertentangan");
   assert.equal(F.answerStatus("aneh").kind, "muted");
 });
+
+test("potongan Excel tampil sebagai tabel tanpa tanda |", () => {
+  const text = [
+    "Sheet: Timeline",
+    "Baris 1: A: DOKUMEN SINTETIS",
+    "Baris 2: Waktu | Kegiatan | Divisi PIC",
+    "Baris 3: Waktu: H-90 | Kegiatan: Rapat perdana | Divisi PIC: BPH Inti",
+    "Baris 4: Waktu: H-75 | Kegiatan: Menyusun RAB | Divisi PIC: Finance",
+  ].join("\n");
+  const html = F.excerptHtml(text);
+  assert.ok(html.includes("<th>Waktu</th><th>Kegiatan</th><th>Divisi PIC</th>"));
+  assert.ok(html.includes("<td>H-90</td><td>Rapat perdana</td><td>BPH Inti</td>"));
+  assert.ok(html.includes("<p>DOKUMEN SINTETIS</p>"));
+  assert.ok(!html.includes("Baris 3"));
+  assert.ok(!html.includes(" | "));
+  // baris judul tidak diulang sebagai isi
+  assert.equal((html.match(/<td>Waktu<\/td>/g) || []).length, 0);
+});
+
+test("potongan Word: judul, paragraf, dan tabel kunci-isi", () => {
+  const text = "## 2. Divisi\n\nKeterangan | Isi\n\nKeterangan: Event | Isi: FKD 2027\n\nKeterangan: Versi | Isi: 1.0\n\nTeks biasa <b>.";
+  const html = F.excerptHtml(text);
+  assert.ok(html.includes('<p class="excerpt-heading">2. Divisi</p>'));
+  assert.ok(html.includes("<td>Event</td><td>FKD 2027</td>"));
+  assert.ok(html.includes("<p>Teks biasa &lt;b&gt;.</p>"));
+});

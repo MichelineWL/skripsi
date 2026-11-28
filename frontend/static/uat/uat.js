@@ -373,7 +373,7 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ nickname: A().nickname.trim() }),
     });
-    if (!response.ok) return "Pendaftaran peserta gagal. Periksa koneksi internet Anda, lalu coba lagi.";
+    if (!response.ok) return "Pendaftaran belum berhasil karena server belum siap. Mohon hubungi peneliti.";
     const data = await response.json();
     state.code = data.participant_code;
     state.group = data.group;
