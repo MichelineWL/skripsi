@@ -123,3 +123,6 @@ ol.steps li { margin: 6px 0; }
 a.btn { display: inline-block; text-decoration: none; }
 .task { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 8px; }
 .uat-card > .task:first-of-type { margin-top: 16px; }
+
+/* Atribut hidden selalu menang atas aturan display di atas. */
+[hidden] { display: none !important; }

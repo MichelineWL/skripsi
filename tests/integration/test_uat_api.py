@@ -108,3 +108,19 @@ def test_participant_registry_needs_token(client, monkeypatch):
 def test_download_files_are_served(client):
     for name in ["Dokumen_FKD.zip", "FKD_D06_Rundown_Hari_H_FKD_2027.xlsx", "FKD_D02_Timeline_FKD_2027_v2.xlsx"]:
         assert client.get(f"/uat/berkas/{name}").status_code == 200
+
+
+def test_duplicate_nickname_is_rejected_case_insensitively(client):
+    assert client.post("/uat/participants", json={"nickname": "Dewi"}).status_code == 201
+    dup = client.post("/uat/participants", json={"nickname": "  dewi "})
+    assert dup.status_code == 409
+    assert "sudah dipakai" in dup.json()["detail"]
+    assert client.post("/uat/participants", json={"nickname": "Dewi2"}).json()["participant_code"] == "P02"
+
+
+def test_lookup_finds_code_by_nickname(client):
+    client.post("/uat/participants", json={"nickname": "Mika W"})
+    found = client.get("/uat/participants/lookup", params={"nickname": "mika  w"})
+    assert found.status_code == 200
+    assert found.json() == {"participant_code": "P01", "nickname": "Mika W"}
+    assert client.get("/uat/participants/lookup", params={"nickname": "Tidak Ada"}).status_code == 404

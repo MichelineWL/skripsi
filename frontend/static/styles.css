@@ -551,3 +551,39 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
   background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; cursor: pointer;
 }
 .link-button:hover { text-decoration: underline; }
+
+/* Identitas peserta di panel kiri */
+.identity { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); padding: 0 8px; }
+.identity span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.identity .link-button { margin: 0; font-size: 0.85rem; }
+.brand-mark svg { display: block; }
+
+/* Atribut hidden selalu menang atas aturan display di atas. */
+[hidden] { display: none !important; }
+
+/* ---------- Tampilan ponsel: menu jadi baris tab di atas ---------- */
+@media (max-width: 800px) {
+  .sidebar { gap: 8px 10px; padding: 10px 12px; }
+  .sidebar .brand { padding: 0; }
+  .new-chat { padding: 8px 12px; }
+  .sidebar-foot { order: 2; width: auto; margin-left: auto; display: block; }
+  .identity { padding: 0; max-width: 46vw; }
+  .side-nav { order: 3; width: 100%; flex-direction: row; gap: 4px; overflow-x: auto; }
+  .side-nav .tab { flex: 1 0 auto; width: auto; justify-content: center; padding: 8px 10px; white-space: nowrap; font-size: 0.9rem; }
+}
+
+/* Ponsel: setiap file jadi kartu dua baris (nama, status) dengan tombol aksi di kanan */
+@media (max-width: 800px) {
+  table.files, table.files tbody { display: block; width: 100%; }
+  table.files thead { display: none; }
+  .files tbody tr {
+    display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name actions" "status actions";
+    align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border);
+  }
+  .files td { border: 0; padding: 2px 8px; }
+  .files td:first-child { grid-area: name; }
+  .files td.col-status { grid-area: status; padding-left: 52px; }
+  .files td.col-actions { grid-area: actions; width: auto; }
+  .files .icon-button { opacity: 1; width: 40px; height: 40px; }
+  .side-nav .tab { padding: 8px; font-size: 0.85rem; gap: 6px; }
+}

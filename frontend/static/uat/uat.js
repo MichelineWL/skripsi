@@ -306,7 +306,8 @@
   }
 
   function openPrototypeButton() {
-    return `<button type="button" class="btn btn-secondary btn-open" data-open-prototype>Buka prototipe di tab baru</button>`;
+    return `<button type="button" class="btn btn-secondary btn-open" data-open-prototype>Buka prototipe di tab baru</button>
+      <p class="muted">Saat prototipe terbuka, masukkan nama panggilan yang sama: <b>${esc(A().nickname || "")}</b>.</p>`;
   }
 
   // ---------- tampilan langkah ----------
@@ -373,6 +374,10 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ nickname: A().nickname.trim() }),
     });
+    if (response.status === 409) {
+      const body = await response.json().catch(() => ({}));
+      return body.detail || "Nama panggilan ini sudah dipakai peserta lain. Tambahkan huruf atau angka.";
+    }
     if (!response.ok) return "Pendaftaran belum berhasil karena server belum siap. Mohon hubungi peneliti.";
     const data = await response.json();
     state.code = data.participant_code;
@@ -602,7 +607,11 @@
   }
 
   function openPrototype() {
-    try { localStorage.setItem(PARTICIPANT_KEY, state.code || ""); } catch (_) { /* opsional */ }
+    try {
+      localStorage.setItem(PARTICIPANT_KEY, state.code || "");
+      // Prototipe meminta nama panggilan yang sama; isian ini sudah terisi di sana.
+      localStorage.setItem("dca.nickname", A().nickname || "");
+    } catch (_) { /* opsional */ }
     window.open("/", "dca-prototipe");
   }
 

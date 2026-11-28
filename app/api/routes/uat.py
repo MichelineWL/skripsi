@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.core.config import settings
 from app.core.exceptions import BusinessRuleError
-from app.services.uat_response_service import UatResponseService
+from app.services.uat_response_service import DuplicateNicknameError, UatResponseService
 
 router = APIRouter(prefix="/uat", tags=["UAT"])
 
@@ -75,8 +75,19 @@ def _require_token(token: str | None) -> None:
 def register(payload: ParticipantRegistration, service: ServiceDep):
     try:
         return service.register_participant(payload.nickname)
+    except DuplicateNicknameError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except BusinessRuleError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/participants/lookup")
+def lookup_participant(service: ServiceDep, nickname: Annotated[str, Query(min_length=1, max_length=40)]):
+    """Dipakai prototipe untuk mengenali peserta dari nama panggilannya."""
+    found = service.find_participant(nickname)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Nama ini belum terdaftar di formulir UAT.")
+    return found
 
 
 @router.get("/participants")

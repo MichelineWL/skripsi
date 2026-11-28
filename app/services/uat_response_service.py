@@ -22,6 +22,15 @@ _lock = threading.Lock()
 GROUP_COUNT = 4
 
 
+class DuplicateNicknameError(BusinessRuleError):
+    pass
+
+
+def _same_name(a: str | None, b: str | None) -> bool:
+    norm = lambda v: " ".join((v or "").split()).casefold()
+    return bool(norm(a)) and norm(a) == norm(b)
+
+
 class UatResponseService:
     def __init__(self, path: str | None = None, participant_path: str | None = None):
         self.path = Path(path if path is not None else settings.uat_response_path)
@@ -34,14 +43,17 @@ class UatResponseService:
 
     def register_participant(self, nickname: str) -> dict:
         """Memberi kode peserta berurutan (P01, P02, ...) dan kelompok 1-4
-        secara bergiliran agar jumlah peserta per kelompok seimbang."""
+        secara bergiliran agar jumlah peserta per kelompok seimbang.
+        Nama panggilan harus unik karena dipakai untuk masuk ke prototipe."""
         try:
             with _lock:
-                existing = 0
-                if self.participant_path.is_file():
-                    existing = sum(
-                        1 for line in self.participant_path.read_text(encoding="utf-8").splitlines() if line.strip()
+                registry = self._read_participants()
+                if any(_same_name(r.get("nickname"), nickname) for r in registry):
+                    raise DuplicateNicknameError(
+                        "Nama panggilan ini sudah dipakai peserta lain. "
+                        "Tambahkan huruf atau angka, misalnya Dewi2."
                     )
+                existing = len(registry)
                 number = existing + 1
                 record = {
                     "participant_code": f"P{number:02d}",
@@ -57,10 +69,21 @@ class UatResponseService:
         return {"participant_code": record["participant_code"], "group": record["group"]}
 
     def list_participants(self) -> list[dict]:
+        with _lock:
+            return self._read_participants()
+
+    def find_participant(self, nickname: str) -> dict | None:
+        """Mencari kode peserta dari nama panggilan (tanpa membedakan huruf
+        besar/kecil dan spasi berlebih)."""
+        for record in reversed(self.list_participants()):
+            if _same_name(record.get("nickname"), nickname):
+                return {"participant_code": record["participant_code"], "nickname": record["nickname"]}
+        return None
+
+    def _read_participants(self) -> list[dict]:
         if not self.participant_path.is_file():
             return []
-        with _lock:
-            lines = self.participant_path.read_text(encoding="utf-8").splitlines()
+        lines = self.participant_path.read_text(encoding="utf-8").splitlines()
         return [json.loads(line) for line in lines if line.strip()]
 
     def save(self, submission: dict) -> dict:

@@ -7,6 +7,8 @@
   const $ = (id) => document.getElementById(id);
 
   const state = {
+    identity: null,
+    chat: [],
     organizationId: null,
     periods: [],
     divisions: [],
@@ -202,6 +204,111 @@
     $("chat-empty").hidden = false;
   }
 
+  // ---------- identitas peserta & riwayat chat ----------
+  // Peserta mengetik nama panggilan yang sama dengan di formulir UAT; sistem
+  // mencari kode pesertanya. Riwayat chat disimpan di perangkat ini per peserta.
+
+  const CHAT_LIMIT = 40;
+
+  function chatKey() {
+    const who = state.identity && (state.identity.code || state.identity.nickname);
+    return who ? `dca.chat.${who.toLowerCase()}` : null;
+  }
+
+  function saveChat() {
+    const key = chatKey();
+    if (!key) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(state.chat.slice(-CHAT_LIMIT)));
+    } catch (_) {
+      /* penyimpanan penuh: riwayat tidak disimpan */
+    }
+  }
+
+  function restoreChat() {
+    clearChat();
+    state.chat = [];
+    const key = chatKey();
+    let saved = [];
+    try {
+      saved = JSON.parse((key && localStorage.getItem(key)) || "[]");
+    } catch (_) {
+      saved = [];
+    }
+    saved.forEach((entry) => {
+      if (entry.kind === "user") addMessage("user", userHtml(entry.text), false);
+      else if (entry.kind === "bot" && entry.data) addMessage("bot", renderAnswer(entry.data), false);
+      else return;
+      state.chat.push(entry);
+    });
+  }
+
+  function startNewChat() {
+    clearChat();
+    state.chat = [];
+    saveChat();
+  }
+
+  function userHtml(text) {
+    return F.escapeHtml(text).replace(/\n/g, "<br>");
+  }
+
+  function setIdentity(identity) {
+    state.identity = identity;
+    remember("dca.nickname", identity.nickname);
+    remember("dca.participant", identity.code || "");
+    $("identity-name").textContent = identity.code ? `${identity.nickname} (${identity.code})` : identity.nickname;
+    $("identity").hidden = false;
+    if (!$("reviewer-name").value.trim()) $("reviewer-name").value = identity.nickname;
+    restoreChat();
+  }
+
+  function cleanName(value) {
+    return String(value || "").replace(/\s+/g, " ").trim();
+  }
+
+  function askIdentity() {
+    $("identity-input").value = recall("dca.nickname") || "";
+    status($("identity-status"), "");
+    $("identity-guest").hidden = true;
+    $("identity-dialog").showModal();
+    $("identity-input").focus();
+  }
+
+  async function submitIdentity(event) {
+    event.preventDefault();
+    const nickname = cleanName($("identity-input").value);
+    if (!nickname) return;
+    $("identity-save").disabled = true;
+    try {
+      const response = await fetch(`/uat/participants/lookup?${new URLSearchParams({ nickname })}`);
+      if (response.ok) {
+        const found = await response.json();
+        $("identity-dialog").close();
+        setIdentity({ nickname: found.nickname, code: found.participant_code });
+        return;
+      }
+      if (response.status === 404) {
+        status($("identity-status"),
+          "Nama ini belum terdaftar di formulir UAT. Periksa ejaannya, atau isi formulir terlebih dahulu.", "warn");
+        $("identity-guest").hidden = false;
+        return;
+      }
+      throw new Error(`HTTP ${response.status}`);
+    } catch (error) {
+      status($("identity-status"), `Server belum dapat dihubungi (${F.escapeHtml(error.message)}). Coba lagi.`, "error");
+    } finally {
+      $("identity-save").disabled = false;
+    }
+  }
+
+  function continueAsGuest() {
+    const nickname = cleanName($("identity-input").value);
+    if (!nickname) return;
+    $("identity-dialog").close();
+    setIdentity({ nickname, code: null });
+  }
+
   function sourceLine(source) {
     const parts = [`<strong>${F.escapeHtml(source.document_title)}</strong>`];
     if (source.locator) parts.push(F.escapeHtml(F.formatLocator(source.locator)));
@@ -258,13 +365,13 @@
     return `<p class="escalate">${body}</p>`;
   }
 
-  function addMessage(kind, html) {
+  function addMessage(kind, html, scroll = true) {
     $("chat-empty").hidden = true;
     const node = document.createElement("div");
     node.className = `msg msg-${kind}`;
     node.innerHTML = html;
     $("chat-log").appendChild(node);
-    node.scrollIntoView({ block: "end" });
+    if (scroll) node.scrollIntoView({ block: "end" });
     return node;
   }
 
@@ -282,14 +389,14 @@
     if (!text) return;
 
     const payload = { question: text, organization_id: state.organizationId };
-    const participant = $("participant-code").value.trim();
+    const participant = state.identity && state.identity.code;
     if (participant) payload.participant_code = participant;
 
     state.asking = true;
     $("ask-button").disabled = true;
     $("question-input").value = "";
     autoGrow();
-    addMessage("user", F.escapeHtml(text).replace(/\n/g, "<br>"));
+    addMessage("user", userHtml(text));
     const reply = addMessage("bot", `
       <div class="thinking">
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -315,6 +422,8 @@
     try {
       const data = await api("/answers/", { method: "POST", body: JSON.stringify(payload) });
       reply.innerHTML = renderAnswer(data);
+      state.chat.push({ kind: "user", text }, { kind: "bot", data });
+      saveChat();
     } catch (error) {
       reply.classList.add("msg-error");
       reply.innerHTML = `<span class="badge badge-error">Gagal</span>
@@ -1354,16 +1463,15 @@
       $(id).addEventListener("change", onContextChange)
     );
     $("ask-form").addEventListener("submit", runAsk);
-    // Kode peserta UAT: dicatat di log jawaban; ganti peserta = percakapan baru.
-    $("participant-code").value = recall("dca.participant") || "";
-    $("participant-code").addEventListener("change", (event) => {
-      const code = event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 20);
-      event.target.value = code;
-      remember("dca.participant", code);
-      clearChat();
+    // Identitas peserta: ditanyakan setiap kali prototipe dibuka.
+    $("identity-form").addEventListener("submit", submitIdentity);
+    $("identity-guest").addEventListener("click", continueAsGuest);
+    $("identity-change").addEventListener("click", askIdentity);
+    $("identity-dialog").addEventListener("cancel", (event) => {
+      if (!state.identity) event.preventDefault();
     });
     $("new-chat").addEventListener("click", () => {
-      clearChat();
+      startNewChat();
       showTab("ask");
       $("question-input").focus();
     });
@@ -1382,5 +1490,6 @@
     });
 
     wrap(loadOrganizations)();
+    askIdentity();
   });
 })();

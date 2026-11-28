@@ -9,7 +9,7 @@
 <body class="app">
   <aside class="sidebar" aria-label="Navigasi">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">DCA</span>
+      <span class="brand-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h7l4 4V15"/><path d="M13 3.5V7.5h4"/><path d="M6 3.5v13"/><path d="M9 11h5M9 14h3"/><path d="M3.5 19.5c2.5 1.6 6 1.6 8.5 0s6-1.6 8.5 0"/><path d="M18 17.5l2.5 2-2.5 2"/></svg></span>
       <div>
         <h1>Document Continuity Assistant</h1>
         <p class="brand-sub">Asisten dokumen handover</p>
@@ -31,14 +31,15 @@
     </nav>
 
     <div class="sidebar-foot">
-      <label class="org-picker">
+      <label class="org-picker" hidden>
         <span>Organisasi</span>
         <select id="org-select" aria-label="Pilih organisasi"></select>
       </label>
-      <label class="org-picker">
-        <span>Kode peserta (UAT)</span>
-        <input type="text" id="participant-code" maxlength="20" placeholder="Contoh: P07" autocomplete="off">
-      </label>
+      <div class="identity" id="identity" hidden>
+        <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        <span id="identity-name"></span>
+        <button type="button" id="identity-change" class="link-button">Ganti</button>
+      </div>
     </div>
   </aside>
 
@@ -167,6 +168,21 @@
         <div class="dialog-actions">
           <button type="button" id="upload-cancel" class="secondary">Batal</button>
           <button type="submit" id="upload-button" class="primary">Unggah</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="identity-dialog" class="upload-dialog" aria-labelledby="identity-title">
+      <form id="identity-form" method="dialog">
+        <h2 id="identity-title" class="dialog-title">Selamat datang</h2>
+        <p class="hint">Masukkan inisial atau nama panggilan yang <strong>sama persis</strong> dengan yang Anda isi di formulir UAT.</p>
+        <label>Inisial atau nama panggilan
+          <input type="text" id="identity-input" maxlength="40" autocomplete="off" required>
+        </label>
+        <div id="identity-status" aria-live="polite"></div>
+        <div class="search-options">
+          <button type="button" id="identity-guest" class="secondary" hidden>Tetap lanjutkan</button>
+          <button type="submit" id="identity-save" class="primary">Masuk</button>
         </div>
       </form>
     </dialog>
