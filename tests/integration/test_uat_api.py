@@ -83,3 +83,28 @@ def test_form_page_is_served(client):
     response = client.get("/uat/")
     assert response.status_code == 200
     assert "uat.js" in response.text
+
+
+def test_participants_get_sequential_codes_and_balanced_groups(client, store):
+    results = [client.post("/uat/participants", json={"nickname": f"  Teman  {i} "}).json() for i in range(6)]
+    assert [r["participant_code"] for r in results] == ["P01", "P02", "P03", "P04", "P05", "P06"]
+    assert [r["group"] for r in results] == [1, 2, 3, 4, 1, 2]
+    registry = store.list_participants()
+    assert registry[0]["nickname"] == "Teman 0"
+    # Nama panggilan tidak ikut tersimpan bersama jawaban.
+    assert store.list_all() == []
+
+
+def test_participant_needs_nickname(client):
+    assert client.post("/uat/participants", json={"nickname": "   "}).status_code == 422
+
+
+def test_participant_registry_needs_token(client, monkeypatch):
+    monkeypatch.setattr(settings, "uat_export_token", "rahasia")
+    assert client.get("/uat/participants").status_code == 404
+    assert client.get("/uat/participants?token=rahasia").status_code == 200
+
+
+def test_download_files_are_served(client):
+    for name in ["Dokumen_FKD.zip", "FKD_D06_Rundown_Hari_H_FKD_2027.xlsx", "FKD_D02_Timeline_FKD_2027_v2.xlsx"]:
+        assert client.get(f"/uat/berkas/{name}").status_code == 200

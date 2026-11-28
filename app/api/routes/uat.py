@@ -44,6 +44,18 @@ class UatSubmission(BaseModel):
         return value
 
 
+class ParticipantRegistration(BaseModel):
+    nickname: str = Field(min_length=1, max_length=40)
+
+    @field_validator("nickname")
+    @classmethod
+    def clean_nickname(cls, value):
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("Isi inisial atau nama panggilan.")
+        return value
+
+
 def get_uat_response_service():
     return UatResponseService()
 
@@ -57,6 +69,20 @@ def _require_token(token: str | None) -> None:
     expected = settings.uat_export_token
     if not expected or not token or not secrets.compare_digest(token, expected):
         raise HTTPException(status_code=404, detail="Not Found")
+
+
+@router.post("/participants", status_code=201)
+def register(payload: ParticipantRegistration, service: ServiceDep):
+    try:
+        return service.register_participant(payload.nickname)
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/participants")
+def export_participants(service: ServiceDep, token: Annotated[str | None, Query()] = None):
+    _require_token(token)
+    return service.list_participants()
 
 
 @router.post("/responses", status_code=201)

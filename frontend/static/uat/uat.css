@@ -119,3 +119,7 @@ ol.steps li { margin: 6px 0; }
   .uat-card { padding: 20px; }
   .likert td:first-child { width: auto; }
 }
+
+a.btn { display: inline-block; text-decoration: none; }
+.task { border-top: 1px solid var(--border); margin-top: 24px; padding-top: 8px; }
+.uat-card > .task:first-of-type { margin-top: 16px; }

@@ -19,9 +19,49 @@ from app.core.exceptions import BusinessRuleError
 _lock = threading.Lock()
 
 
+GROUP_COUNT = 4
+
+
 class UatResponseService:
-    def __init__(self, path: str | None = None):
+    def __init__(self, path: str | None = None, participant_path: str | None = None):
         self.path = Path(path if path is not None else settings.uat_response_path)
+        # Daftar nama panggilan -> kode peserta disimpan terpisah dari jawaban.
+        self.participant_path = (
+            Path(participant_path)
+            if participant_path is not None
+            else self.path.with_name("participants.jsonl")
+        )
+
+    def register_participant(self, nickname: str) -> dict:
+        """Memberi kode peserta berurutan (P01, P02, ...) dan kelompok 1-4
+        secara bergiliran agar jumlah peserta per kelompok seimbang."""
+        try:
+            with _lock:
+                existing = 0
+                if self.participant_path.is_file():
+                    existing = sum(
+                        1 for line in self.participant_path.read_text(encoding="utf-8").splitlines() if line.strip()
+                    )
+                number = existing + 1
+                record = {
+                    "participant_code": f"P{number:02d}",
+                    "group": (existing % GROUP_COUNT) + 1,
+                    "nickname": nickname,
+                    "registered_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                }
+                self.participant_path.parent.mkdir(parents=True, exist_ok=True)
+                with self.participant_path.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        except OSError as exc:
+            raise BusinessRuleError("Pendaftaran peserta gagal. Mohon hubungi peneliti.") from exc
+        return {"participant_code": record["participant_code"], "group": record["group"]}
+
+    def list_participants(self) -> list[dict]:
+        if not self.participant_path.is_file():
+            return []
+        with _lock:
+            lines = self.participant_path.read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines if line.strip()]
 
     def save(self, submission: dict) -> dict:
         record = {
