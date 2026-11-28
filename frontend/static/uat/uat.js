@@ -9,7 +9,7 @@
 (function () {
   "use strict";
 
-  const FORM_VERSION = "uat-fkd-2026-11-29";
+  const FORM_VERSION = "uat-fkd-2026-11-29b";
   const DRAFT_KEY = "dca.uat.draft.v2";
   const PARTICIPANT_KEY = "dca.participant"; // dibaca prototipe untuk log jawaban
   const FILES = {
@@ -31,6 +31,11 @@
       situasi: "Ketua meminta Anda menyusun jadwal publikasi FKD 2027, termasuk tanggal unggahan pertama di media sosial.",
       tugas: "Kapan sebaiknya publikasi pertama dijadwalkan? Jelaskan dasar keputusan Anda.",
     },
+    A3: {
+      peran: "anggota Divisi Logistik",
+      situasi: "Tiga minggu sebelum acara, Anda harus mengonfirmasi sewa sound system. Ketua menyarankan memakai vendor yang sama dengan tahun lalu agar lebih aman.",
+      tugas: "Vendor mana yang akan Anda hubungi? Jika informasinya tidak tersedia, apa yang akan Anda lakukan?",
+    },
     B1: {
       peran: "anggota Divisi Logistik",
       situasi: "Satu minggu sebelum acara, pihak kampus membatalkan ruangan yang telah dipesan. Anda berhasil memperoleh ruangan pengganti di gedung lain.",
@@ -41,9 +46,14 @@
       situasi: "Panitia 2027 akan mulai bekerja minggu depan. Sebelum rapat perdana, Anda ingin memastikan tidak ada bahan dari panitia 2026 yang tertinggal.",
       tugas: "Apakah serah terima dari panitia 2026 sudah lengkap? Jika belum, apa saja yang masih kurang?",
     },
+    B3: {
+      peran: "anggota Divisi Sponsorship",
+      situasi: "Saat presentasi, calon sponsor menanyakan mengapa FKD menargetkan 400 peserta. Mereka ingin memastikan angka itu masuk akal sebelum memberi dana.",
+      tugas: "Bagaimana Anda menjelaskan alasan target tersebut? Jika informasinya tidak tersedia, apa yang akan Anda lakukan?",
+    },
   };
 
-  const SETS = { A: ["A1", "A2"], B: ["B1", "B2"] };
+  const SETS = { A: ["A1", "A2", "A3"], B: ["B1", "B2", "B3"] };
 
   // Kelompok -> [[cara, set] bagian pertama, [cara, set] bagian kedua]
   const ORDER = {
@@ -332,7 +342,7 @@
     return `
       <h2>Penjelasan dan persetujuan</h2>
       <div class="box">
-        <p><b>Yang akan Anda lakukan.</b> Anda berperan sebagai anggota baru panitia acara fiktif <i>Festival Karya Digital</i> dan mengerjakan empat tugas mencari informasi: dua tugas dengan membuka dokumen dan mencari secara manual, serta dua tugas dengan chatbot. Setelah itu Anda mencoba fitur prototipe lainnya, mengisi kuesioner, dan menjawab beberapa pertanyaan tentang pengalaman Anda.</p>
+        <p><b>Yang akan Anda lakukan.</b> Anda berperan sebagai anggota baru panitia acara fiktif <i>Festival Karya Digital</i> dan mengerjakan enam tugas mencari informasi: tiga tugas dengan membuka dokumen dan mencari secara manual, serta tiga tugas dengan chatbot. Setelah itu Anda mencoba fitur prototipe lainnya, mengisi kuesioner, dan menjawab beberapa pertanyaan tentang pengalaman Anda.</p>
         <p><b>Data yang dicatat.</b> Jawaban tugas, waktu pengerjaan, pertanyaan yang Anda ketik ke chatbot, isian kuesioner, dan jawaban pertanyaan penutup. Anda hanya diminta mengisi inisial atau nama panggilan. Hasil penelitian dilaporkan dengan kode peserta, tanpa nama. Wajah, suara, dan layar tidak direkam.</p>
         <p><b>Layanan pihak ketiga.</b> Pertanyaan yang Anda ketik ke chatbot diproses oleh layanan AI Google Gemini. Mohon tidak mengetik data pribadi ke chatbot.</p>
         <p><b>Hak Anda.</b> Keikutsertaan bersifat sukarela. Anda dapat melewati pertanyaan yang tidak wajib, beristirahat, atau berhenti kapan saja dengan menutup halaman ini. Pengujian ini menilai sistem, bukan kemampuan Anda.</p>
@@ -396,8 +406,8 @@
       <ol class="steps">
         <li>Pada Bagian 1 dan 2, setiap tugas menyebutkan <b>peran</b> dan <b>situasi</b> Anda. Bacalah dengan saksama.</li>
         <li>Salah satu bagian dikerjakan dengan mencari secara manual, bagian lainnya dengan chatbot. Ikuti cara yang tertulis di setiap bagian.</li>
-        <li>Tuliskan jawaban dengan kalimat Anda sendiri, sebaiknya tidak lebih dari 5 menit per tugas.</li>
-        <li>Apabila informasinya tidak ada atau membingungkan, tuliskan saja apa adanya. Itu juga jawaban yang sah.</li>
+        <li>Tuliskan jawaban dengan kalimat Anda sendiri, sebaiknya sekitar 4 menit per tugas.</li>
+        <li>Apabila informasinya tidak ada atau membingungkan, tuliskan saja apa adanya, termasuk kepada siapa Anda akan bertanya. Itu juga jawaban yang sah.</li>
         <li>Mohon tidak menggunakan internet atau chatbot lain selama pengujian.</li>
       </ol>`;
   }
@@ -429,6 +439,7 @@
           </div>
           ${textField(`${taskId}.jawaban`, "Jawaban Anda")}
           ${textField(`${taskId}.sumber`, "Dari dokumen mana Anda memperoleh jawaban tersebut?", { single: true, hint: "(tulis nama dokumennya; boleh lebih dari satu)" })}
+          ${textField(`${taskId}.tanya`, "Jika informasinya perlu dipastikan, kepada siapa Anda akan bertanya?", { single: true, hint: "(opsional; tulis peran atau divisinya)" })}
           ${checkboxGroup(`${taskId}.batas`, "Apakah Anda mengalami hal berikut? (opsional)", FLAGS)}
         </div>`;
     }).join("");
@@ -436,7 +447,7 @@
     return `
       <p class="uat-eyebrow">Bagian ${part} dari 4</p>
       <h2>${METHOD[method].judul}</h2>
-      <p>Kerjakan dua tugas berikut dengan <b>${METHOD[method].singkat}</b>, lalu isi kuesioner di bagian bawah.</p>
+      <p>Kerjakan tiga tugas berikut dengan <b>${METHOD[method].singkat}</b>, lalu isi kuesioner di bagian bawah.</p>
       ${intro}
       ${tasks}
       <h3>Kuesioner: pengalaman ${METHOD[method].singkat}</h3>
