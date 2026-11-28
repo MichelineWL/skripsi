@@ -318,7 +318,7 @@
         <p><b>Risiko.</b> Risiko minimal, misalnya rasa lelah. Pengujian ini menilai sistem, bukan kemampuan Anda.</p>
       </div>
       ${checkboxGroup("consent", "Pernyataan persetujuan", [
-        ["usia", "Saya berusia minimal 18 tahun."],
+        ["usia", "Saya berusia 18–23 tahun."],
         ["paham", "Saya telah membaca dan memahami penjelasan di atas."],
         ["sukarela", "Saya bersedia mengikuti pengujian ini secara sukarela dan memahami bahwa saya dapat berhenti kapan saja."],
         ["data", "Saya mengizinkan jawaban saya digunakan untuk penelitian dengan kode peserta, tanpa nama."],
