@@ -124,3 +124,43 @@ def test_lookup_finds_code_by_nickname(client):
     assert found.status_code == 200
     assert found.json() == {"participant_code": "P01", "nickname": "Mika W"}
     assert client.get("/uat/participants/lookup", params={"nickname": "Tidak Ada"}).status_code == 404
+
+
+class FakeWorkspaces:
+    def __init__(self):
+        self.calls = []
+
+    def template(self):
+        class Org:
+            id = 1
+        return Org()
+
+    def ensure(self, code):
+        self.calls.append(code)
+        return {"organization_id": 7, "created": True}
+
+
+@pytest.fixture
+def workspaces(client):
+    from app.api.routes.uat import get_uat_workspace_service
+    fake = FakeWorkspaces()
+    app.dependency_overrides[get_uat_workspace_service] = lambda: fake
+    return fake
+
+
+def test_workspace_for_registered_participant(client, store, workspaces):
+    code = store.register_participant("Rina")["participant_code"]
+    response = client.post("/uat/workspaces", json={"participant_code": code.lower()})
+    assert response.status_code == 200
+    assert response.json()["organization_id"] == 7
+    assert workspaces.calls == [code]
+
+
+def test_workspace_for_unknown_participant_is_refused(client, workspaces):
+    assert client.post("/uat/workspaces", json={"participant_code": "P99"}).status_code == 404
+    assert workspaces.calls == []
+
+
+def test_guest_uses_template(client, workspaces):
+    response = client.post("/uat/workspaces", json={"participant_code": None})
+    assert response.json() == {"organization_id": 1, "created": False}

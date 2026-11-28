@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Token untuk mengunduh jawaban (GET /uat/responses?token=...). Kosong
     # berarti unduhan dimatikan.
     uat_export_token: str = ""
+    # Organisasi korpus FKD yang disalin menjadi ruang kerja tiap peserta.
+    uat_template_organization: str = "Himpunan Mahasiswa Teknologi (fiktif)"
 
     # Embedding rate control
     embedding_batch_size: int = 4

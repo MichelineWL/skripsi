@@ -80,6 +80,13 @@ class UatResponseService:
                 return {"participant_code": record["participant_code"], "nickname": record["nickname"]}
         return None
 
+    def find_by_code(self, participant_code: str) -> dict | None:
+        code = (participant_code or "").strip().upper()
+        for record in self.list_participants():
+            if record.get("participant_code") == code:
+                return {"participant_code": record["participant_code"], "nickname": record["nickname"]}
+        return None
+
     def _read_participants(self) -> list[dict]:
         if not self.participant_path.is_file():
             return []

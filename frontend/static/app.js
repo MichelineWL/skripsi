@@ -253,14 +253,40 @@
     return F.escapeHtml(text).replace(/\n/g, "<br>");
   }
 
-  function setIdentity(identity) {
+  async function setIdentity(identity) {
     state.identity = identity;
     remember("dca.nickname", identity.nickname);
     remember("dca.participant", identity.code || "");
     $("identity-name").textContent = identity.code ? `${identity.nickname} (${identity.code})` : identity.nickname;
     $("identity").hidden = false;
     if (!$("reviewer-name").value.trim()) $("reviewer-name").value = identity.nickname;
+    await enterWorkspace(identity);
     restoreChat();
+  }
+
+  // Setiap peserta UAT bekerja di salinan korpus FKD miliknya sendiri, sehingga
+  // unggahan dan pemeriksaan peserta lain tidak terlihat. Tamu memakai korpus asli.
+  async function enterWorkspace(identity) {
+    let workspace;
+    try {
+      workspace = await api("/uat/workspaces", {
+        method: "POST",
+        body: JSON.stringify({ participant_code: identity.code || null }),
+      });
+    } catch (error) {
+      // Server tanpa korpus UAT (pengembangan): tetap di organisasi yang ada.
+      if (error.status === 404 || error.status === 409) return;
+      throw error;
+    }
+    if (identity.code) {
+      // Peserta hanya melihat ruang kerjanya sendiri di pilihan organisasi.
+      const select = $("org-select");
+      select.innerHTML = `<option value="${workspace.organization_id}">Festival Karya Digital (ruang kerja ${F.escapeHtml(identity.code)})</option>`;
+      select.disabled = true;
+    }
+    if (workspace.organization_id !== state.organizationId) {
+      await selectOrganization(workspace.organization_id);
+    }
   }
 
   function cleanName(value) {
@@ -284,8 +310,9 @@
       const response = await fetch(`/uat/participants/lookup?${new URLSearchParams({ nickname })}`);
       if (response.ok) {
         const found = await response.json();
+        status($("identity-status"), "Menyiapkan ruang kerja Anda...");
+        await setIdentity({ nickname: found.nickname, code: found.participant_code });
         $("identity-dialog").close();
-        setIdentity({ nickname: found.nickname, code: found.participant_code });
         return;
       }
       if (response.status === 404) {
@@ -302,11 +329,11 @@
     }
   }
 
-  function continueAsGuest() {
+  async function continueAsGuest() {
     const nickname = cleanName($("identity-input").value);
     if (!nickname) return;
     $("identity-dialog").close();
-    setIdentity({ nickname, code: null });
+    await setIdentity({ nickname, code: null });
   }
 
   function sourceLine(source) {

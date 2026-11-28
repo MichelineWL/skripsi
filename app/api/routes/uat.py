@@ -3,12 +3,15 @@ import secrets
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.exceptions import BusinessRuleError
 from app.services.uat_response_service import DuplicateNicknameError, UatResponseService
+from app.services.uat_workspace_service import UatWorkspaceService
 
 router = APIRouter(prefix="/uat", tags=["UAT"])
 
@@ -56,11 +59,23 @@ class ParticipantRegistration(BaseModel):
         return value
 
 
+class WorkspaceRequest(BaseModel):
+    # Kosong untuk tamu (misalnya demo peneliti): memakai korpus templat.
+    participant_code: str | None = Field(default=None, max_length=20, pattern=r"^[A-Za-z0-9_-]+$")
+
+
 def get_uat_response_service():
     return UatResponseService()
 
 
 ServiceDep = Annotated[UatResponseService, Depends(get_uat_response_service)]
+
+
+def get_uat_workspace_service(db: Annotated[Session, Depends(get_db)]):
+    return UatWorkspaceService(db)
+
+
+WorkspaceDep = Annotated[UatWorkspaceService, Depends(get_uat_workspace_service)]
 
 
 def _require_token(token: str | None) -> None:
@@ -88,6 +103,20 @@ def lookup_participant(service: ServiceDep, nickname: Annotated[str, Query(min_l
     if found is None:
         raise HTTPException(status_code=404, detail="Nama ini belum terdaftar di formulir UAT.")
     return found
+
+
+@router.post("/workspaces")
+def open_workspace(payload: WorkspaceRequest, service: ServiceDep, workspaces: WorkspaceDep):
+    """Ruang kerja prototipe untuk peserta: salinan korpus FKD milik peserta itu."""
+    try:
+        if not payload.participant_code:
+            return {"organization_id": workspaces.template().id, "created": False}
+        found = service.find_by_code(payload.participant_code)
+        if found is None:
+            raise HTTPException(status_code=404, detail="Kode peserta belum terdaftar di formulir UAT.")
+        return workspaces.ensure(found["participant_code"])
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/participants")
