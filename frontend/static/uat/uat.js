@@ -112,10 +112,10 @@
       langkah: [
         "Klik menu <b>Pemeriksaan</b>, lalu pilih dokumen rundown dari daftar <b>Perlu diperiksa</b>.",
         "Baca isinya, lalu jawab pertanyaan <b>Apakah isi dokumen ini sudah benar?</b>",
-        "Jawab pertanyaan dari sistem pada bagian <b>Bantu lengkapi informasinya</b>. Karena skenarionya fiktif, Anda boleh memberi jawaban perkiraan yang wajar.",
+        "Pada bagian <b>Bantu lengkapi informasinya</b>, klik <b>Buat pertanyaan dengan AI</b>, lalu jawab pertanyaan yang muncul. Karena skenarionya fiktif, Anda boleh memberi jawaban perkiraan yang wajar.",
         "Isi <b>Nama pemeriksa</b> dengan nama panggilan Anda, lalu klik <b>Simpan dan jadikan siap ditanya</b>.",
       ],
-      pertanyaan: "Apakah pertanyaan dari sistem sesuai dengan isi dokumen? Jelaskan singkat.",
+      pertanyaan: "Apakah pertanyaan buatan AI sesuai dengan isi dokumen? Jelaskan singkat.",
     },
     {
       id: "C7", judul: "Bertanya tentang dokumen baru",
