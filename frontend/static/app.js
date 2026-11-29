@@ -259,7 +259,9 @@
     remember("dca.participant", identity.code || "");
     $("identity-name").textContent = identity.code ? `${identity.nickname} (${identity.code})` : identity.nickname;
     $("identity").hidden = false;
-    if (!$("reviewer-name").value.trim()) $("reviewer-name").value = identity.nickname;
+    // Formulir etik: data prototipe peserta UAT hanya memuat kode peserta.
+    if (identity.code) $("reviewer-name").value = identity.code;
+    else if (!$("reviewer-name").value.trim()) $("reviewer-name").value = identity.nickname;
     await enterWorkspace(identity);
     restoreChat();
   }
