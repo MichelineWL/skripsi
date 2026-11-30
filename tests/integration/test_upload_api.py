@@ -100,7 +100,7 @@ def test_identical_file_is_rejected_with_409(api_client, document_id):
 
 
 def test_unsupported_extension_returns_415(api_client, document_id):
-    assert upload(api_client, document_id, "gambar.png", b"\x89PNG").status_code == 415
+    assert upload(api_client, document_id, "slide.pptx", b"PK").status_code == 415
 
 
 def test_too_large_returns_413(api_client, document_id, storage_root):

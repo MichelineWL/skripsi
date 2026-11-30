@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     gemini_answer_model: str = "gemini-3.8-flash"
     # Dipakai berurutan jika model utama penuh (503) atau kuotanya habis.
     gemini_answer_fallback_models: list[str] = ["gemini-3.5-flash-lite"]
+    # OCR Gemini untuk gambar dan halaman PDF hasil foto/scan.
+    ocr_enabled: bool = True
 
     # Jawaban chat
     answer_retrieval_limit: int = 6

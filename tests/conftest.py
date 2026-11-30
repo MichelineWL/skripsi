@@ -8,6 +8,13 @@ from app.core.database import Base
 import app.models
 
 
+@pytest.fixture(autouse=True)
+def no_real_ocr(monkeypatch):
+    # Tes tidak boleh memanggil Gemini; tes OCR memberi OcrService palsu.
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "ocr_enabled", False)
+
+
 @pytest.fixture
 def db_session():
     engine = create_engine(

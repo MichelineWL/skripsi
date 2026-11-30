@@ -31,6 +31,7 @@ class ChunkDraft:
 # Satuan locator per metode ekstraksi: (tunggal, jamak).
 LOCATOR_UNITS = {
     ExtractionService.PAGED_PDF_METHOD: ("page", "pages"),
+    ExtractionService.OCR_METHOD: ("page", "pages"),
     ExtractionService.DOCX_METHOD: ("block", "blocks"),
     ExtractionService.XLSX_METHOD: ("row", "rows"),
 }
@@ -71,7 +72,7 @@ class ChunkingService:
         method = extracted_content.extraction_method
 
         if method in LOCATOR_UNITS:
-            if method == ExtractionService.PAGED_PDF_METHOD:
+            if method in ExtractionService.PAGED_METHODS:
                 drafts = self._split_paged_content(
                     extracted_content.effective_content,
                     remove_preamble=remove_preamble,
@@ -120,7 +121,7 @@ class ChunkingService:
                 # Nomor halaman hanya bermakna untuk PDF.
                 page_number=(
                     draft.start
-                    if method == ExtractionService.PAGED_PDF_METHOD
+                    if method in ExtractionService.PAGED_METHODS
                     else None
                 ),
                 locator=self._build_locator(

@@ -173,7 +173,7 @@ class ReviewService:
         Locator (hlm., blok, sheet & baris) dihitung dari struktur teks,
         sehingga strukturnya harus tetap sama dengan hasil parser.
         """
-        if method == ExtractionService.PAGED_PDF_METHOD:
+        if method in ExtractionService.PAGED_METHODS:
             separator = ExtractionService.PAGE_SEPARATOR
             if corrected.count(separator) != original.count(separator):
                 raise BusinessRuleError(
@@ -199,7 +199,17 @@ class ReviewService:
     def quality_warnings(cls, method: str, content: str) -> list[str]:
         warnings = []
 
-        if method == ExtractionService.PAGED_PDF_METHOD:
+        if method == ExtractionService.OCR_METHOD:
+            warnings.append(
+                "Sebagian atau seluruh teks dibaca dengan OCR (Gemini) dari gambar. "
+                "Cocokkan angka, nama, tanggal, dan tabel dengan berkas aslinya "
+                "sebelum menyetujui."
+            )
+            unreadable = content.count("[tidak terbaca]")
+            if unreadable:
+                warnings.append(f"OCR menandai {unreadable} bagian yang tidak terbaca.")
+
+        if method in ExtractionService.PAGED_METHODS:
             pages = content.split(ExtractionService.PAGE_SEPARATOR)
             empty = [str(n) for n, page in enumerate(pages, start=1) if not page.strip()]
             if empty:

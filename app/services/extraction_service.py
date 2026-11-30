@@ -13,14 +13,16 @@ from app.repositories.extracted_content_repository import (
     ExtractedContentRepository,
 )
 
+from app.core.config import settings
 from app.core.exceptions import (
     BusinessRuleError,
     ResourceNotFoundError,
 )
+from app.services.ocr_service import IMAGE_MIME_TYPES, OcrService
 
 
 class ExtractionService:
-    SUPPORTED_EXTENSIONS = {".txt", ".pdf", ".docx", ".xlsx"}
+    SUPPORTED_EXTENSIONS = {".txt", ".pdf", ".docx", ".xlsx", *IMAGE_MIME_TYPES}
 
     # Teks PDF disimpan per halaman dengan pemisah form feed
     # (konvensi pdftotext) agar nomor halaman dapat dipulihkan
@@ -28,6 +30,13 @@ class ExtractionService:
     # konten lama ("pypdf", tanpa pemisah) tetap dapat dibedakan.
     PAGE_SEPARATOR = "\f"
     PAGED_PDF_METHOD = "pypdf-paged"
+
+    # Gambar dan halaman PDF tanpa lapisan teks (hasil foto/scan) dibaca
+    # dengan OCR Gemini. Formatnya sama dengan PDF berhalaman.
+    OCR_METHOD = OcrService.METHOD
+    PAGED_METHODS = (PAGED_PDF_METHOD, OCR_METHOD)
+    # Halaman dengan teks lebih pendek dari ini dianggap gambar.
+    MIN_PAGE_CHARS = 20
 
     # DOCX: satu blok per paragraf atau baris tabel (urutan dokumen),
     # dipisahkan baris kosong; heading diberi awalan "#".
@@ -40,8 +49,9 @@ class ExtractionService:
     ROW_NUMBER_SEPARATOR = "\t"
     XLSX_METHOD = "openpyxl-rows"
 
-    def __init__(self, db):
+    def __init__(self, db, ocr_service=None):
         self.db = db
+        self._ocr = ocr_service
         self.extracted_content_repository = (
             ExtractedContentRepository(db)
         )
@@ -77,7 +87,7 @@ class ExtractionService:
             if extension not in self.SUPPORTED_EXTENSIONS:
                 raise BusinessRuleError(
                     "Unsupported file format. "
-                    "Only PDF, TXT, DOCX, and XLSX are supported."
+                    "Only PDF, TXT, DOCX, XLSX, PNG, and JPG are supported."
                 )
 
             actual_hash = self._calculate_hash(file_path)
@@ -102,9 +112,24 @@ class ExtractionService:
             elif extension == ".xlsx":
                 content = self._extract_xlsx(file_path)
                 extraction_method = self.XLSX_METHOD
+            elif extension in IMAGE_MIME_TYPES:
+                content = self._ocr_pages(file_path, IMAGE_MIME_TYPES[extension], [""])
+                extraction_method = self.OCR_METHOD
             else:
                 content = self._extract_pdf(file_path)
                 extraction_method = self.PAGED_PDF_METHOD
+                pages = content.split(self.PAGE_SEPARATOR)
+                if self._ocr_available() and any(
+                    len(page.strip()) < self.MIN_PAGE_CHARS for page in pages
+                ):
+                    try:
+                        content = self._ocr_pages(file_path, "application/pdf", pages)
+                        extraction_method = self.OCR_METHOD
+                    except BusinessRuleError:
+                        # Tanpa OCR, halaman bergambar tetap kosong dan
+                        # diberi peringatan pada pemeriksaan.
+                        if not content.strip():
+                            raise
 
             # Pemisah halaman di awal/akhir tidak boleh ikut
             # dibuang karena menentukan nomor halaman.
@@ -148,6 +173,33 @@ class ExtractionService:
             raise BusinessRuleError(
                 "Document extraction failed."
             ) from exc
+
+    def _ocr_available(self) -> bool:
+        return self._ocr is not None or settings.ocr_enabled
+
+    @property
+    def ocr(self):
+        if self._ocr is None:
+            self._ocr = OcrService()
+        return self._ocr
+
+    def _ocr_pages(self, file_path: Path, mime_type: str, pages: list[str]) -> str:
+        """Mengisi halaman tanpa teks dengan hasil OCR; halaman yang sudah
+        memiliki lapisan teks tetap memakai teks aslinya."""
+        if not self._ocr_available():
+            raise BusinessRuleError("OCR tidak diaktifkan di server.")
+        read = self.ocr.read(file_path.read_bytes(), mime_type, page_count=len(pages))
+        merged = [
+            self._normalize_ocr_text(ocr) if len(page.strip()) < self.MIN_PAGE_CHARS else page
+            for page, ocr in zip(pages, read)
+        ]
+        return self.PAGE_SEPARATOR.join(merged)
+
+    @staticmethod
+    def _normalize_ocr_text(text: str) -> str:
+        # Baris dipertahankan (tabel, daftar), spasi berlebih dirapikan.
+        lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.replace("\f", " ").splitlines()]
+        return "\n".join(line for line in lines if line)
 
     @staticmethod
     def _calculate_hash(file_path: Path) -> str:

@@ -619,6 +619,9 @@
       if (data.kind === "pdf") {
         body.innerHTML = `<iframe class="preview-frame" title="Pratinjau ${F.escapeHtml(data.file_name)}"
           src="${F.escapeHtml(data.file_url)}"></iframe>`;
+      } else if (data.kind === "image") {
+        body.innerHTML = `<img class="preview-image" alt="Pratinjau ${F.escapeHtml(data.file_name)}"
+          src="${F.escapeHtml(data.file_url)}">`;
       } else if (data.kind === "html") {
         body.innerHTML = data.html; // HTML disusun dan di-escape oleh server
       } else {

@@ -16,6 +16,8 @@ def build_preview(path: Path) -> dict:
     extension = path.suffix.lower().lstrip(".")
     if extension == "pdf":
         return {"kind": "pdf", "html": None}
+    if extension in ("png", "jpg", "jpeg"):
+        return {"kind": "image", "html": None}
     try:
         if extension == "docx":
             return {"kind": "html", "html": _docx_html(path)}

@@ -36,7 +36,12 @@ class UploadService:
     - berkas identik (hash sama) untuk dokumen yang sama ditolak.
     """
 
-    SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".docx", ".xlsx"}
+    SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".docx", ".xlsx", ".png", ".jpg", ".jpeg"}
+    IMAGE_SIGNATURES = {
+        ".png": (b"\x89PNG\r\n\x1a\n",),
+        ".jpg": (b"\xff\xd8\xff",),
+        ".jpeg": (b"\xff\xd8\xff",),
+    }
 
     # Bagian wajib di dalam arsip Office (keduanya berupa ZIP).
     OFFICE_MARKERS = {
@@ -77,7 +82,7 @@ class UploadService:
         if extension not in self.SUPPORTED_EXTENSIONS:
             raise UploadRejectedError(
                 "Format berkas tidak didukung. "
-                "Gunakan PDF, TXT, DOCX, atau XLSX.",
+                "Gunakan PDF, TXT, DOCX, XLSX, PNG, atau JPG.",
                 status_code=415,
             )
 
@@ -164,6 +169,8 @@ class UploadService:
     def _validate_content(cls, extension: str, data: bytes) -> None:
         if extension == ".pdf":
             valid = data.startswith(b"%PDF-")
+        elif extension in cls.IMAGE_SIGNATURES:
+            valid = data.startswith(cls.IMAGE_SIGNATURES[extension])
         elif extension == ".txt":
             valid = cls._is_utf8_text(data)
         else:
