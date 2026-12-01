@@ -99,3 +99,18 @@ test("potongan Word: judul, paragraf, dan tabel kunci-isi", () => {
   assert.ok(html.includes("<td>Event</td><td>FKD 2027</td>"));
   assert.ok(html.includes("<p>Teks biasa &lt;b&gt;.</p>"));
 });
+
+test("nama file bawaan ponsel/pemindai dianggap kurang jelas", () => {
+  [
+    "WhatsApp Image 2026-12-01 at 13.05.22.jpeg",
+    "IMG_20261201_130522",
+    "IMG-20261201-WA0003",
+    "Screenshot 2026-12-01 130522",
+    "CamScanner 01-12-2026 13.05",
+    "Untitled",
+    "20261201_130522",
+    "",
+  ].forEach((name) => assert.equal(F.isGenericTitle(name), true, name));
+  ["Catatan Rapat Divisi Logistik", "Rundown FKD 2027", "LPJ Konsumsi", "Dokumen Sponsorship FKD"]
+    .forEach((name) => assert.equal(F.isGenericTitle(name), false, name));
+});

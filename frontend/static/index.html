@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Document Continuity Assistant</title>
-  <link rel="stylesheet" href="/styles.css?v=20261201b">
+  <link rel="stylesheet" href="/styles.css?v=20261201c">
 </head>
 <body class="app">
   <aside class="sidebar" aria-label="Navigasi">
@@ -151,6 +151,7 @@
           <label>Nama dokumen
             <input type="text" id="doc-title" maxlength="255" placeholder="Terisi otomatis dari nama file">
           </label>
+          <p id="doc-title-hint" class="hint title-hint" hidden>Nama ini belum menjelaskan isi dokumen. Ganti sendiri, atau biarkan dulu: setelah file terbaca, sistem akan menyarankan nama yang lebih jelas.</p>
           <label>Jenis dokumen
             <select id="doc-type"></select>
           </label>
@@ -195,6 +196,22 @@
         <div class="dialog-actions">
           <button type="button" id="folder-cancel" class="secondary">Batal</button>
           <button type="submit" id="folder-save" class="primary">Simpan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="rename-dialog" class="upload-dialog small-dialog" aria-labelledby="rename-title">
+      <form id="rename-form" method="dialog">
+        <h2 id="rename-title" class="dialog-title">Ganti nama dokumen</h2>
+        <p id="rename-intro" class="hint"></p>
+        <label>Nama dokumen
+          <input type="text" id="rename-input" maxlength="255" required>
+        </label>
+        <button type="button" id="rename-suggest" class="linkish rename-suggest">Sarankan nama dari isi dokumen</button>
+        <div id="rename-status" aria-live="polite"></div>
+        <div class="dialog-actions">
+          <button type="button" id="rename-cancel" class="secondary">Nanti saja</button>
+          <button type="submit" id="rename-save" class="primary">Simpan nama</button>
         </div>
       </form>
     </dialog>
@@ -340,7 +357,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/format.js?v=20261201b"></script>
-  <script src="/app.js?v=20261201b"></script>
+  <script src="/format.js?v=20261201c"></script>
+  <script src="/app.js?v=20261201c"></script>
 </body>
 </html>

@@ -30,6 +30,7 @@
     // Folder untuk membatasi pencarian chatbot ("" = semua dokumen).
     askFolder: "",
     moveDocumentId: null,
+    renameDocumentId: null,
     folderEditing: null,
   };
 
@@ -523,18 +524,23 @@
       ? `<button type="button" class="file-versions linkish" data-file-action="history" data-document="${file.document_id}"
            aria-expanded="false">${file.version_count} versi, lihat riwayat</button>`
       : "";
+    const unclear = file.generic_title
+      ? `<button type="button" class="linkish name-unclear" data-file-action="rename" data-document="${file.document_id}">Nama belum menjelaskan isi, beri nama</button>`
+      : "";
     const name = v
       ? `<a class="file-name" href="/library/${file.document_id}/file" data-preview="${file.document_id}"
            title="${F.escapeHtml(v.file_name)}">${F.escapeHtml(file.title)}</a>`
       : `<span class="file-name">${F.escapeHtml(file.title)}</span>`;
     return `
       <tr draggable="true" data-drag-document="${file.document_id}">
-        <td><div class="file-cell">${fileIcon(v && v.extension)}<div>${name}${versions}</div></div></td>
+        <td><div class="file-cell">${fileIcon(v && v.extension)}<div>${name}${unclear}${versions}</div></div></td>
         <td class="col-date">${formatDate(v && v.uploaded_at)}</td>
         <td class="col-size">${formatSize(v && v.size_bytes)}</td>
         <td class="col-status"><span class="file-status status-${kind}" title="${F.escapeHtml(label)}">
           <span class="dot" aria-hidden="true"></span>${F.escapeHtml(label)}</span></td>
         <td class="col-actions">
+          <button type="button" class="icon-button" data-file-action="rename" data-document="${file.document_id}"
+            title="Ganti nama" aria-label="Ganti nama ${F.escapeHtml(file.title)}">${EDIT_ICON}</button>
           <button type="button" class="icon-button" data-file-action="move" data-document="${file.document_id}"
             title="Pindahkan ke folder" aria-label="Pindahkan ${F.escapeHtml(file.title)} ke folder">${FOLDER_ICON}</button>
           <button type="button" class="icon-button" data-file-action="version" data-document="${file.document_id}"
@@ -928,6 +934,66 @@
     if (file && uploadMode() === "new" && !$("doc-title").value.trim()) {
       $("doc-title").value = titleFromFile(file.name);
     }
+    updateTitleHint();
+  }
+
+  function updateTitleHint() {
+    const title = $("doc-title").value.trim();
+    $("doc-title-hint").hidden = !title || !F.isGenericTitle(title);
+  }
+
+  // ---------- nama dokumen ----------
+  // Nama bawaan ponsel ("WhatsApp Image ...") tidak menjelaskan isi; sistem
+  // menyarankan nama dari isi yang sudah terbaca, pengguna yang memutuskan.
+
+  function openRenameDialog(documentId, options = {}) {
+    const file = state.files.find((f) => f.document_id === documentId);
+    const title = options.title || (file ? file.title : "");
+    state.renameDocumentId = documentId;
+    status($("rename-status"), "");
+    $("rename-input").value = title;
+    $("rename-intro").textContent = F.isGenericTitle(title)
+      ? `Nama "${title}" belum menjelaskan isinya. Penerus dan chatbot lebih mudah memakai dokumen ini jika namanya jelas.`
+      : `Nama sekarang: "${title}".`;
+    $("rename-dialog").showModal();
+    if (options.suggest) requestTitleSuggestion();
+  }
+
+  async function requestTitleSuggestion() {
+    const documentId = state.renameDocumentId;
+    if (!documentId) return;
+    $("rename-suggest").disabled = true;
+    status($("rename-status"), `<span class="dots"><i></i><i></i><i></i></span> Membaca isi dokumen untuk menyarankan nama…`, "info");
+    try {
+      const result = await api(`/documents/${documentId}/title-suggestion`, { method: "POST" });
+      if (state.renameDocumentId !== documentId) return;
+      $("rename-input").value = result.suggestion;
+      status($("rename-status"), "Saran dari isi dokumen. Periksa dulu, ubah bila perlu, lalu simpan.", "ok");
+    } catch (error) {
+      status($("rename-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      $("rename-suggest").disabled = false;
+    }
+  }
+
+  async function saveRename(event) {
+    event.preventDefault();
+    const title = $("rename-input").value.trim();
+    if (!title) {
+      status($("rename-status"), "Nama dokumen tidak boleh kosong.", "warn");
+      return;
+    }
+    $("rename-save").disabled = true;
+    try {
+      await api(`/documents/${state.renameDocumentId}/title`, { method: "PUT", body: JSON.stringify({ title }) });
+      $("rename-dialog").close();
+      state.catalogLoadedFor = null;
+      loadDocsView();
+    } catch (error) {
+      status($("rename-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      $("rename-save").disabled = false;
+    }
   }
 
   function openUploadDialog(options = {}) {
@@ -1035,6 +1101,9 @@
       } else {
         state.lastUploadedContentId = result.extracted_content_id;
         refreshReviewCount();
+        if (newDocument && F.isGenericTitle(newDocument.title)) {
+          openRenameDialog(documentId, { title: newDocument.title, suggest: true });
+        }
         toast(
           `<strong>${F.escapeHtml(file.name)}</strong> terunggah. Bisa ditanyakan setelah diperiksa peneliti.` +
             checklistMessage(documentType) +
@@ -1637,6 +1706,10 @@
         openMoveDialog(Number(button.dataset.document));
         return;
       }
+      if (button.dataset.fileAction === "rename") {
+        openRenameDialog(Number(button.dataset.document));
+        return;
+      }
       openUploadDialog({ documentId: Number(button.dataset.document) });
     });
     $("folder-new").addEventListener("click", () => openFolderDialog(null));
@@ -1686,6 +1759,10 @@
     $("folder-form").addEventListener("submit", saveFolder);
     $("folder-cancel").addEventListener("click", () => $("folder-dialog").close());
     $("move-form").addEventListener("submit", saveMove);
+    $("rename-form").addEventListener("submit", saveRename);
+    $("rename-cancel").addEventListener("click", () => $("rename-dialog").close());
+    $("rename-suggest").addEventListener("click", requestTitleSuggestion);
+    $("doc-title").addEventListener("input", updateTitleHint);
     $("move-cancel").addEventListener("click", () => $("move-dialog").close());
     $("ask-scope").addEventListener("change", (event) => { state.askFolder = event.target.value; });
     $("toast").addEventListener("click", (event) => {

@@ -207,9 +207,28 @@
     return out.join("");
   }
 
+  // Nama bawaan ponsel/pemindai ("WhatsApp Image ...", "IMG_2026...") tidak
+  // menjelaskan isi. Sama dengan app/services/title_service.py.
+  const GENERIC_TITLE = new RegExp([
+    /whats ?app/,
+    /^(img|image|gambar|foto|photo|pic|pxl|dsc|dcim|mvimg|vid|video)\b/,
+    /^(img|pxl|dsc|dscn|mvimg|vid)[\s_-]*\d/,
+    /^(screenshot|screen shot|tangkapan layar|capture)/,
+    /^(scan|scanned|camscanner|adobe scan|genius scan|doc scanner)/,
+    /^(untitled|tanpa judul|dokumen tanpa judul|new document|dokumen baru|document|dokumen|doc|file|berkas|download|unduhan)\s*\d*$/,
+    /^(telegram|line|signal)[\s_-]/,
+  ].map((p) => `(?:${p.source})`).join("|"), "i");
+
+  function isGenericTitle(title) {
+    const name = String(title || "").trim().replace(/\.[a-z0-9]{2,5}$/i, "").replace(/_+/g, " ").trim();
+    if (!name) return true;
+    if (GENERIC_TITLE.test(name)) return true;
+    return name.replace(/[^a-zA-Z]/g, "").length < 3;
+  }
+
   const api = {
     parseLocator, formatLocator, escapeHtml, queryTerms, highlight, formatScore,
-    toEditable, fromEditable, BOUNDARY, answerStatus, excerptHtml,
+    toEditable, fromEditable, BOUNDARY, answerStatus, excerptHtml, isGenericTitle,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

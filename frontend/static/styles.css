@@ -607,6 +607,9 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
 .files tbody tr[draggable="true"] { cursor: grab; }
 .danger-link { color: var(--err); }
 .small-dialog { width: min(420px, 92vw); }
+.title-hint { margin: -4px 0 4px; color: var(--warn); }
+.rename-suggest { margin: 8px 0 4px; font-size: 0.85rem; color: var(--accent); }
+.name-unclear { display: block; font-size: 0.75rem; color: var(--warn); }
 .ask-scope { display: flex; align-items: center; justify-content: flex-start; gap: 8px; max-width: 760px; width: calc(100% - 48px);
   margin: 0 auto 6px; padding: 0 4px; font-size: 0.85rem; color: var(--muted); }
 .ask-scope select { width: auto; padding: 4px 8px; font-size: 0.85rem; }

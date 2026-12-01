@@ -15,6 +15,7 @@ from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
 from app.models.extracted_content import ExtractedContent, ReviewStatus
+from app.services.title_service import is_generic_title
 
 
 class FileStatus:
@@ -72,6 +73,7 @@ class LibraryService:
                 "title": doc.title,
                 "document_type": doc.document_type,
                 "folder_id": doc.folder_id,
+                "generic_title": is_generic_title(doc.title),
                 "version_count": len(items),
                 "latest_version": self._version_view(latest) if latest else None,
                 "versions": [self._version_view(v) for v in reversed(items)],

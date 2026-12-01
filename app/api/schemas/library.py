@@ -17,6 +17,8 @@ class LibraryFile(BaseModel):
     title: str
     document_type: str
     folder_id: int | None = None
+    # Nama bawaan ponsel/pemindai: tampilkan ajakan memberi nama yang jelas.
+    generic_title: bool = False
     version_count: int
     latest_version: LibraryVersion | None = None
     # Terbaru lebih dulu.
