@@ -24,6 +24,13 @@
     checklist: null,
     pendingExclusion: null,
     files: [],
+    folders: [],
+    // Folder yang sedang dibuka di halaman Dokumen: "all", "none", atau id.
+    folderFilter: "all",
+    // Folder untuk membatasi pencarian chatbot ("" = semua dokumen).
+    askFolder: "",
+    moveDocumentId: null,
+    folderEditing: null,
   };
 
   // ---------- API ----------
@@ -140,6 +147,8 @@
   async function selectOrganization(organizationId) {
     state.organizationId = organizationId;
     state.catalogLoadedFor = null;
+    state.folderFilter = "all";
+    state.askFolder = "";
     remember("dca.organizationId", organizationId);
     clearChat();
 
@@ -159,6 +168,7 @@
 
     fillSelect($("period-select"), periods, "Tidak diisi", null);
     refreshDependentSelects();
+    await loadFolders();
 
     if (docsVisible()) loadDocsView();
     closeReview(true);
@@ -236,7 +246,7 @@
       saved = [];
     }
     saved.forEach((entry) => {
-      if (entry.kind === "user") addMessage("user", userHtml(entry.text), false);
+      if (entry.kind === "user") addMessage("user", userHtml(entry.text, entry.folder), false);
       else if (entry.kind === "bot" && entry.data) addMessage("bot", renderAnswer(entry.data), false);
       else return;
       state.chat.push(entry);
@@ -249,8 +259,9 @@
     saveChat();
   }
 
-  function userHtml(text) {
-    return F.escapeHtml(text).replace(/\n/g, "<br>");
+  function userHtml(text, folderName) {
+    const scope = folderName ? `<span class="msg-scope">Dicari di folder ${F.escapeHtml(folderName)}</span>` : "";
+    return F.escapeHtml(text).replace(/\n/g, "<br>") + scope;
   }
 
   async function setIdentity(identity) {
@@ -420,12 +431,14 @@
     const payload = { question: text, organization_id: state.organizationId };
     const participant = state.identity && state.identity.code;
     if (participant) payload.participant_code = participant;
+    const scope = folderById(state.askFolder);
+    if (scope) payload.folder_id = scope.id;
 
     state.asking = true;
     $("ask-button").disabled = true;
     $("question-input").value = "";
     autoGrow();
-    addMessage("user", userHtml(text));
+    addMessage("user", userHtml(text, scope && scope.name));
     const reply = addMessage("bot", `
       <div class="thinking">
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -451,7 +464,7 @@
     try {
       const data = await api("/answers/", { method: "POST", body: JSON.stringify(payload) });
       reply.innerHTML = renderAnswer(data);
-      state.chat.push({ kind: "user", text }, { kind: "bot", data });
+      state.chat.push({ kind: "user", text, folder: scope ? scope.name : undefined }, { kind: "bot", data });
       saveChat();
     } catch (error) {
       reply.classList.add("msg-error");
@@ -479,9 +492,12 @@
 
   const FILE_ICONS = {
     pdf: ["PDF", "icon-pdf"], docx: ["W", "icon-docx"], xlsx: ["X", "icon-xlsx"], txt: ["TXT", "icon-txt"],
+    png: ["IMG", "icon-img"], jpg: ["IMG", "icon-img"], jpeg: ["IMG", "icon-img"],
   };
 
   const DOWNLOAD_ICON = `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m6 10 6 6 6-6"/><path d="M4 20h16"/></svg>`;
+
+  const FOLDER_ICON = `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5"/><path d="m9.5 13.5 2.5 2.5 2.5-2.5"/></svg>`;
 
   function fileIcon(extension) {
     const [label, cls] = FILE_ICONS[extension] || ["?", "icon-other"];
@@ -519,6 +535,8 @@
         <td class="col-status"><span class="file-status status-${kind}" title="${F.escapeHtml(label)}">
           <span class="dot" aria-hidden="true"></span>${F.escapeHtml(label)}</span></td>
         <td class="col-actions">
+          <button type="button" class="icon-button" data-file-action="move" data-document="${file.document_id}"
+            title="Pindahkan ke folder" aria-label="Pindahkan ${F.escapeHtml(file.title)} ke folder">${FOLDER_ICON}</button>
           <button type="button" class="icon-button" data-file-action="version" data-document="${file.document_id}"
             title="Unggah versi baru" aria-label="Unggah versi baru ${F.escapeHtml(file.title)}"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></button>
           ${v ? `<a class="icon-button" href="/library/${file.document_id}/file?download=true"
@@ -557,12 +575,164 @@
       if (state.catalogLoadedFor !== key) return;
       state.files = files;
       status($("files-status"), "");
-      $("files-body").innerHTML = files.map(fileRow).join("");
-      $("files-empty").hidden = files.length > 0;
-      document.querySelector(".files thead").hidden = files.length === 0;
+      renderFiles();
     } catch (error) {
       state.catalogLoadedFor = null;
       status($("files-status"), F.escapeHtml(error.message), "error");
+    }
+  }
+
+  // ---------- folder ----------
+
+  function folderById(id) {
+    return state.folders.find((f) => String(f.id) === String(id)) || null;
+  }
+
+  function folderOptions(emptyLabel, selected) {
+    return `<option value="">${emptyLabel}</option>` + state.folders
+      .map((f) => `<option value="${f.id}"${String(f.id) === String(selected) ? " selected" : ""}>${F.escapeHtml(f.name)}</option>`)
+      .join("");
+  }
+
+  async function loadFolders() {
+    if (!state.organizationId) return;
+    state.folders = await api(`/folders/${query({ organization_id: state.organizationId })}`);
+    if (state.folderFilter !== "all" && state.folderFilter !== "none" && !folderById(state.folderFilter)) {
+      state.folderFilter = "all";
+    }
+    if (!folderById(state.askFolder)) state.askFolder = "";
+    $("ask-scope").innerHTML = folderOptions("Semua dokumen", state.askFolder);
+    $("ask-scope-wrap").hidden = state.folders.length === 0;
+    $("move-folder").innerHTML = folderOptions("Tanpa folder", "");
+    $("upload-folder").innerHTML = folderOptions("Tanpa folder", $("upload-folder").value);
+    renderFiles();
+  }
+
+  function visibleFiles() {
+    const filter = state.folderFilter;
+    if (filter === "all") return state.files;
+    if (filter === "none") return state.files.filter((f) => !f.folder_id);
+    return state.files.filter((f) => String(f.folder_id) === String(filter));
+  }
+
+  function renderFolderBar() {
+    const count = (fn) => state.files.filter(fn).length;
+    const chip = (value, label, n) => {
+      const active = String(state.folderFilter) === String(value);
+      return `<button type="button" class="folder-chip${active ? " active" : ""}" data-folder="${value}"
+        aria-pressed="${active}">${F.escapeHtml(label)} <span class="folder-count">${n}</span></button>`;
+    };
+    const chips = [chip("all", "Semua", state.files.length)];
+    state.folders.forEach((f) => chips.push(chip(f.id, f.name, count((file) => file.folder_id === f.id))));
+    const loose = count((file) => !file.folder_id);
+    if (state.folders.length && loose) chips.push(chip("none", "Tanpa folder", loose));
+    chips.push(`<button type="button" class="folder-chip folder-new" data-folder-new>+ Folder baru</button>`);
+    $("folder-bar").innerHTML = chips.join("");
+
+    const open = folderById(state.folderFilter);
+    $("folder-tools").hidden = !open;
+    if (open) $("folder-tools-name").textContent = `Folder: ${open.name}`;
+  }
+
+  function renderFiles() {
+    renderFolderBar();
+    const files = visibleFiles();
+    $("files-body").innerHTML = files.map(fileRow).join("");
+    const empty = files.length === 0;
+    $("files-empty").hidden = !empty;
+    document.querySelector(".files thead").hidden = empty;
+    $("files-empty-title").textContent = state.folderFilter === "all" || !state.files.length
+      ? "Belum ada dokumen"
+      : "Folder ini masih kosong";
+  }
+
+  function openFolder(value) {
+    state.folderFilter = value;
+    renderFiles();
+  }
+
+  function openFolderDialog(folder) {
+    state.folderEditing = folder || null;
+    $("folder-form").reset();
+    status($("folder-status"), "");
+    $("folder-dialog-title").textContent = folder ? "Ganti nama folder" : "Folder baru";
+    $("folder-name").value = folder ? folder.name : "";
+    $("folder-dialog").showModal();
+    $("folder-name").focus();
+  }
+
+  async function saveFolder(event) {
+    event.preventDefault();
+    const name = $("folder-name").value.trim();
+    if (!name) return;
+    const editing = state.folderEditing;
+    $("folder-save").disabled = true;
+    try {
+      const saved = editing
+        ? await api(`/folders/${editing.id}`, { method: "PUT", body: JSON.stringify({ name }) })
+        : await api("/folders/", { method: "POST", body: JSON.stringify({ organization_id: state.organizationId, name }) });
+      $("folder-dialog").close();
+      if (!editing) state.folderFilter = saved.id;
+      await loadFolders();
+    } catch (error) {
+      status($("folder-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      $("folder-save").disabled = false;
+    }
+  }
+
+  async function deleteFolder() {
+    const folder = folderById(state.folderFilter);
+    if (!folder) return;
+    const n = state.files.filter((f) => f.folder_id === folder.id).length;
+    const detail = n ? ` ${n} dokumen di dalamnya tidak ikut terhapus, hanya keluar dari folder.` : "";
+    if (!window.confirm(`Hapus folder "${folder.name}"?${detail}`)) return;
+    try {
+      await api(`/folders/${folder.id}`, { method: "DELETE" });
+      state.folderFilter = "all";
+      state.catalogLoadedFor = null;
+      await loadFolders();
+      await loadCatalog();
+      toast(`Folder <strong>${F.escapeHtml(folder.name)}</strong> dihapus.`, "ok");
+    } catch (error) {
+      showGlobal(error.message);
+    }
+  }
+
+  function openMoveDialog(documentId) {
+    const file = state.files.find((f) => f.document_id === documentId);
+    if (!file) return;
+    if (!state.folders.length) {
+      openFolderDialog(null);
+      status($("folder-status"), "Buat folder dulu, lalu pindahkan dokumennya.", "info");
+      return;
+    }
+    state.moveDocumentId = documentId;
+    status($("move-status"), "");
+    $("move-doc-name").textContent = file.title;
+    $("move-folder").innerHTML = folderOptions("Tanpa folder", file.folder_id || "");
+    $("move-dialog").showModal();
+  }
+
+  async function saveMove(event) {
+    event.preventDefault();
+    const documentId = state.moveDocumentId;
+    const folderId = Number($("move-folder").value) || null;
+    $("move-save").disabled = true;
+    try {
+      await api(`/documents/${documentId}/folder`, { method: "PUT", body: JSON.stringify({ folder_id: folderId }) });
+      const file = state.files.find((f) => f.document_id === documentId);
+      if (file) file.folder_id = folderId;
+      $("move-dialog").close();
+      renderFiles();
+      const target = folderById(folderId);
+      toast(target
+        ? `Dipindahkan ke folder <strong>${F.escapeHtml(target.name)}</strong>.`
+        : "Dokumen dikeluarkan dari folder.", "ok");
+    } catch (error) {
+      status($("move-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      $("move-save").disabled = false;
     }
   }
 
@@ -747,6 +917,8 @@
     $("upload-form").reset();
     status($("upload-status"), "");
     document.querySelector(`input[name="upload-mode"][value="${options.documentId ? "existing" : "new"}"]`).checked = true;
+    const openFolderNow = folderById(state.folderFilter);
+    $("upload-folder").innerHTML = folderOptions("Tanpa folder", openFolderNow ? openFolderNow.id : "");
     loadUploadView()
       .then(() => {
         if (options.documentId) $("existing-doc-select").value = String(options.documentId);
@@ -806,7 +978,7 @@
         status($("upload-status"), "Pilih jenis dokumen terlebih dahulu.", "warn");
         return;
       }
-      newDocument = { title, document_type: documentType };
+      newDocument = { title, document_type: documentType, folder_id: Number($("upload-folder").value) || null };
     }
 
     state.uploading = true;
@@ -838,6 +1010,7 @@
       state.catalogLoadedFor = null;
       $("upload-dialog").close();
       loadDocsView();
+      loadFolders().catch(() => null);
 
       if (result.extraction_error) {
         toast(`<strong>${F.escapeHtml(file.name)}</strong> tersimpan, tetapi isinya tidak bisa dibaca.`, "warn");
@@ -1429,8 +1602,27 @@
         document.querySelectorAll(`[data-history="${button.dataset.document}"]`).forEach((row) => { row.hidden = !open; });
         return;
       }
+      if (button.dataset.fileAction === "move") {
+        openMoveDialog(Number(button.dataset.document));
+        return;
+      }
       openUploadDialog({ documentId: Number(button.dataset.document) });
     });
+    $("folder-bar").addEventListener("click", (event) => {
+      if (event.target.closest("[data-folder-new]")) {
+        openFolderDialog(null);
+        return;
+      }
+      const chip = event.target.closest("[data-folder]");
+      if (chip) openFolder(chip.dataset.folder);
+    });
+    $("folder-rename").addEventListener("click", () => openFolderDialog(folderById(state.folderFilter)));
+    $("folder-delete").addEventListener("click", deleteFolder);
+    $("folder-form").addEventListener("submit", saveFolder);
+    $("folder-cancel").addEventListener("click", () => $("folder-dialog").close());
+    $("move-form").addEventListener("submit", saveMove);
+    $("move-cancel").addEventListener("click", () => $("move-dialog").close());
+    $("ask-scope").addEventListener("change", (event) => { state.askFolder = event.target.value; });
     $("toast").addEventListener("click", (event) => {
       if (event.target.id !== "toast-review") return;
       const id = state.lastUploadedContentId;

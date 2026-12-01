@@ -2,6 +2,7 @@ from app.models.organization import Organization
 from app.models.period import Period
 from app.models.division import Division
 from app.models.program import Program
+from app.models.folder import Folder
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
 
@@ -22,6 +23,7 @@ __all__ = [
     "Period",
     "Division",
     "Program",
+    "Folder",
     "Document",
     "DocumentVersion",
     "ExtractedContent",

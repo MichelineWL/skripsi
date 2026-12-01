@@ -44,6 +44,7 @@ def create_document(
             period_id=payload.period_id,
             program_id=payload.program_id,
             division_id=payload.division_id,
+            folder_id=payload.folder_id,
         )
     except ResourceNotFoundError as exc:
         raise HTTPException(

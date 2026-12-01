@@ -8,6 +8,8 @@ class AnswerRequest(BaseModel):
     period_id: int | None = Field(default=None, gt=0)
     division_id: int | None = Field(default=None, gt=0)
     program_id: int | None = Field(default=None, gt=0)
+    # Batasi pencarian ke satu folder dokumen (opsional).
+    folder_id: int | None = Field(default=None, gt=0)
     # Kode peserta UAT (mis. "P07"); hanya dicatat di log, bukan data pribadi.
     participant_code: str | None = Field(default=None, max_length=20, pattern=r"^[A-Za-z0-9_-]*$")
 

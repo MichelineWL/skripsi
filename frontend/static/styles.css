@@ -407,7 +407,7 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
 .file-icon { flex: none; display: grid; place-items: center; width: 32px; height: 38px; border-radius: 4px;
   font-size: 0.62rem; font-weight: 700; color: #fff; }
 .icon-pdf { background: #c8372d; } .icon-docx { background: #2b5797; } .icon-xlsx { background: #217346; }
-.icon-txt { background: #6b7280; } .icon-other { background: #9aa3ae; }
+.icon-txt { background: #6b7280; } .icon-other { background: #9aa3ae; } .icon-img { background: #7a5ab8; }
 .col-date, .col-size { color: var(--muted); white-space: nowrap; }
 .col-size { text-align: right; }
 .files th.col-size { text-align: right; }
@@ -588,3 +588,21 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
   .files .icon-button { opacity: 1; width: 40px; height: 40px; }
   .side-nav .tab { padding: 8px; font-size: 0.85rem; gap: 6px; }
 }
+
+/* ---------- folder dokumen ---------- */
+.folder-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.folder-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--surface); color: var(--text); font-size: 0.88rem; cursor: pointer; }
+.folder-chip:hover { border-color: var(--accent); color: var(--accent); }
+.folder-chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.folder-count { font-size: 0.78rem; opacity: 0.75; }
+.folder-new { border-style: dashed; color: var(--muted); }
+.folder-tools { display: flex; align-items: center; gap: 14px; margin: -4px 0 12px; font-size: 0.88rem; }
+.folder-tools-name { color: var(--muted); }
+.folder-tools .link-button { margin: 0; }
+.danger-link { color: var(--err); }
+.small-dialog { width: min(420px, 92vw); }
+.ask-scope { display: flex; align-items: center; justify-content: flex-start; gap: 8px; max-width: 760px; width: calc(100% - 48px);
+  margin: 0 auto 6px; padding: 0 4px; font-size: 0.85rem; color: var(--muted); }
+.ask-scope select { width: auto; padding: 4px 8px; font-size: 0.85rem; }
+.msg-scope { display: block; margin-top: 4px; font-size: 0.75rem; opacity: 0.8; }

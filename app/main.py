@@ -20,6 +20,7 @@ from app.api.routes.checklist import router as checklist_router
 from app.api.routes.answers import router as answers_router
 from app.api.routes.library import router as library_router
 from app.api.routes.uat import router as uat_router
+from app.api.routes.folders import router as folders_router
 
 @asynccontextmanager
 async def lifespan(_app):
@@ -51,6 +52,7 @@ app.include_router(checklist_router)
 app.include_router(answers_router)
 app.include_router(library_router)
 app.include_router(uat_router)
+app.include_router(folders_router)
 
 @app.middleware("http")
 async def revalidate_frontend_assets(request, call_next):

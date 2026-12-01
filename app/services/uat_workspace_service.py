@@ -17,6 +17,7 @@ from qdrant_client.models import PointStruct
 from app.core.config import settings
 from app.core.exceptions import BusinessRuleError
 from app.models.checklist_exclusion import ChecklistExclusion
+from app.models.folder import Folder
 from app.models.chunk import Chunk
 from app.models.division import Division
 from app.models.document import Document
@@ -111,6 +112,10 @@ class UatWorkspaceService:
                 ):
                     self._copy(item, program_id=programs[item.program_id])
 
+            folders = {}
+            for item in db.query(Folder).filter(Folder.organization_id == template.id):
+                folders[item.id] = self._copy(item, organization_id=org.id).id
+
             documents = {}
             for item in db.query(Document).filter(Document.organization_id == template.id):
                 documents[item.id] = self._copy(
@@ -119,6 +124,7 @@ class UatWorkspaceService:
                     period_id=periods.get(item.period_id),
                     division_id=divisions.get(item.division_id),
                     program_id=programs.get(item.program_id),
+                    folder_id=folders.get(item.folder_id),
                 ).id
 
             versions = {}

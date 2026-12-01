@@ -340,6 +340,7 @@ def test_retrieval_context_filter_prefilters_qdrant_by_versions():
             "division_id": 4,
             "program_id": None,
             "latest_versions_only": True,
+            "folder_id": None,
         }
     ]
     assert dependencies["qdrant"].calls[0][

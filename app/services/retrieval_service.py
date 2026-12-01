@@ -45,6 +45,7 @@ class RetrievalService:
         division_id: int | None = None,
         program_id: int | None = None,
         latest_versions_only: bool = False,
+        folder_id: int | None = None,
     ) -> dict:
         filters = {
             "period_id": period_id,
@@ -52,6 +53,8 @@ class RetrievalService:
             "program_id": program_id,
             "latest_versions_only": latest_versions_only,
         }
+        if folder_id is not None:
+            filters["folder_id"] = folder_id
 
         version_ids = None
 
@@ -59,6 +62,7 @@ class RetrievalService:
             period_id is not None
             or division_id is not None
             or program_id is not None
+            or folder_id is not None
             or latest_versions_only
         ):
             invalid = self.source_repository.find_invalid_context(
@@ -66,6 +70,7 @@ class RetrievalService:
                 period_id=period_id,
                 division_id=division_id,
                 program_id=program_id,
+                folder_id=folder_id,
             )
 
             if invalid:
@@ -83,6 +88,7 @@ class RetrievalService:
                 division_id=division_id,
                 program_id=program_id,
                 latest_versions_only=latest_versions_only,
+                folder_id=folder_id,
             )
 
             if not version_ids:

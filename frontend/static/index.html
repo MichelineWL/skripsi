@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Document Continuity Assistant</title>
-  <link rel="stylesheet" href="/styles.css?v=20261130c">
+  <link rel="stylesheet" href="/styles.css?v=20261201a">
 </head>
 <body class="app">
   <aside class="sidebar" aria-label="Navigasi">
@@ -61,6 +61,10 @@
           </div>
         </div>
       </div>
+      <div class="ask-scope" id="ask-scope-wrap" hidden>
+        <label for="ask-scope">Cari di</label>
+        <select id="ask-scope"><option value="">Semua dokumen</option></select>
+      </div>
       <form id="ask-form" class="composer">
         <label for="question-input" class="sr-only">Pertanyaan</label>
         <textarea id="question-input" rows="1" maxlength="1000" required
@@ -74,6 +78,13 @@
       <div class="files-header">
         <h2 class="page-title">Dokumen</h2>
         <button type="button" id="upload-open" class="primary"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg> Unggah</button>
+      </div>
+
+      <div class="folder-bar" id="folder-bar" role="toolbar" aria-label="Folder dokumen"></div>
+      <div class="folder-tools" id="folder-tools" hidden>
+        <span id="folder-tools-name" class="folder-tools-name"></span>
+        <button type="button" class="link-button" id="folder-rename">Ganti nama</button>
+        <button type="button" class="link-button danger-link" id="folder-delete">Hapus folder</button>
       </div>
 
       <div id="completeness" class="completeness" hidden></div>
@@ -94,7 +105,7 @@
         </table>
         <div id="files-empty" class="files-empty" hidden>
           <div class="files-empty-icon"><svg class="ico" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
-          <p><strong>Belum ada dokumen</strong></p>
+          <p><strong id="files-empty-title">Belum ada dokumen</strong></p>
           <p class="hint">Seret file ke sini, atau klik Unggah.</p>
         </div>
         <div class="drop-overlay" aria-hidden="true">Lepaskan untuk mengunggah</div>
@@ -147,6 +158,9 @@
           <label id="doc-type-other-field" hidden>Jenis lainnya
             <input type="text" id="doc-type-other" maxlength="100" placeholder="Contoh: rundown">
           </label>
+          <label>Folder
+            <select id="upload-folder"><option value="">Tanpa folder</option></select>
+          </label>
         </div>
 
         <p class="save-to" id="upload-context-summary"></p>
@@ -168,6 +182,35 @@
         <div class="dialog-actions">
           <button type="button" id="upload-cancel" class="secondary">Batal</button>
           <button type="submit" id="upload-button" class="primary">Unggah</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="folder-dialog" class="upload-dialog small-dialog" aria-labelledby="folder-dialog-title">
+      <form id="folder-form" method="dialog">
+        <h2 id="folder-dialog-title" class="dialog-title">Folder baru</h2>
+        <label>Nama folder
+          <input type="text" id="folder-name" maxlength="100" required placeholder="Contoh: Keuangan">
+        </label>
+        <div id="folder-status" aria-live="polite"></div>
+        <div class="dialog-actions">
+          <button type="button" id="folder-cancel" class="secondary">Batal</button>
+          <button type="submit" id="folder-save" class="primary">Simpan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="move-dialog" class="upload-dialog small-dialog" aria-labelledby="move-title">
+      <form id="move-form" method="dialog">
+        <h2 id="move-title" class="dialog-title">Pindahkan ke folder</h2>
+        <p id="move-doc-name" class="hint"></p>
+        <label>Folder
+          <select id="move-folder"><option value="">Tanpa folder</option></select>
+        </label>
+        <div id="move-status" aria-live="polite"></div>
+        <div class="dialog-actions">
+          <button type="button" id="move-cancel" class="secondary">Batal</button>
+          <button type="submit" id="move-save" class="primary">Pindahkan</button>
         </div>
       </form>
     </dialog>
@@ -298,7 +341,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/format.js?v=20261130c"></script>
-  <script src="/app.js?v=20261130c"></script>
+  <script src="/format.js?v=20261201a"></script>
+  <script src="/app.js?v=20261201a"></script>
 </body>
 </html>

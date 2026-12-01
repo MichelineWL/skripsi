@@ -16,9 +16,11 @@ class DocumentRepository:
         period_id: int | None = None,
         program_id: int | None = None,
         division_id: int | None = None,
+        folder_id: int | None = None,
     ) -> Document:
         document = Document(
             organization_id=organization_id,
+            folder_id=folder_id,
             period_id=period_id,
             program_id=program_id,
             division_id=division_id,

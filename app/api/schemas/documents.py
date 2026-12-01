@@ -8,6 +8,7 @@ class DocumentCreate(BaseModel):
     period_id: int | None = None
     program_id: int | None = None
     division_id: int | None = None
+    folder_id: int | None = None
 
 
 class DocumentUpdate(BaseModel):
@@ -24,6 +25,7 @@ class DocumentResponse(BaseModel):
     period_id: int | None
     program_id: int | None
     division_id: int | None
+    folder_id: int | None = None
     title: str
     document_type: str
 

@@ -16,6 +16,7 @@ class LibraryFile(BaseModel):
     document_id: int
     title: str
     document_type: str
+    folder_id: int | None = None
     version_count: int
     latest_version: LibraryVersion | None = None
     # Terbaru lebih dulu.

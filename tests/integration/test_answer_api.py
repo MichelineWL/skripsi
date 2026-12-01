@@ -61,3 +61,14 @@ def test_participant_code_is_passed_and_validated(tmp_path):
     assert ok.status_code == 200
     assert bad.status_code == 422
     assert '"participant_code": "P07"' in log.read_text(encoding="utf-8")
+
+
+def test_folder_scope_is_passed_to_retrieval():
+    retrieval = FakeRetrieval([])
+    client = client_with(AnswerService(retrieval, generator=None, log_path=None))
+
+    response = client.post("/answers/", json={"question": "x", "organization_id": 1, "folder_id": 3})
+
+    assert response.status_code == 200, response.text
+    assert retrieval.calls[0]["folder_id"] == 3
+    assert client.post("/answers/", json={"question": "x", "organization_id": 1, "folder_id": 0}).status_code == 422

@@ -71,6 +71,7 @@ class LibraryService:
                 "document_id": doc.id,
                 "title": doc.title,
                 "document_type": doc.document_type,
+                "folder_id": doc.folder_id,
                 "version_count": len(items),
                 "latest_version": self._version_view(latest) if latest else None,
                 "versions": [self._version_view(v) for v in reversed(items)],

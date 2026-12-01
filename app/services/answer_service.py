@@ -273,6 +273,7 @@ class AnswerService:
         division_id: int | None = None,
         program_id: int | None = None,
         participant_code: str | None = None,
+        folder_id: int | None = None,
     ) -> dict:
         question = (question or "").strip()
         if not question:
@@ -290,6 +291,7 @@ class AnswerService:
             period_id=period_id,
             division_id=division_id,
             program_id=program_id,
+            **({"folder_id": folder_id} if folder_id is not None else {}),
         )
         results = retrieval["results"]
         retrieved = [self._source_view(number, r) for number, r in enumerate(results, start=1)]

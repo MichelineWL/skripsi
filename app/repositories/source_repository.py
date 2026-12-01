@@ -7,6 +7,7 @@ from app.models.division import Division
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
 from app.models.extracted_content import ExtractedContent, ReviewStatus
+from app.models.folder import Folder
 from app.models.period import Period
 from app.models.program import Program
 
@@ -27,6 +28,7 @@ class SourceRepository:
         period_id: int | None = None,
         division_id: int | None = None,
         program_id: int | None = None,
+        folder_id: int | None = None,
     ) -> list[str]:
         """Nama filter yang tidak ada pada organisasi tersebut."""
         invalid = []
@@ -35,6 +37,7 @@ class SourceRepository:
             ("period_id", Period, period_id),
             ("division_id", Division, division_id),
             ("program_id", Program, program_id),
+            ("folder_id", Folder, folder_id),
         ):
             if value is None:
                 continue
@@ -58,6 +61,7 @@ class SourceRepository:
         division_id: int | None = None,
         program_id: int | None = None,
         latest_versions_only: bool = False,
+        folder_id: int | None = None,
     ) -> list[int]:
         """ID versi dokumen yang sesuai konteks (untuk pre-filter)."""
         statement = (
@@ -73,6 +77,7 @@ class SourceRepository:
             (Document.period_id, period_id),
             (Document.division_id, division_id),
             (Document.program_id, program_id),
+            (Document.folder_id, folder_id),
         ):
             if value is not None:
                 statement = statement.where(column == value)

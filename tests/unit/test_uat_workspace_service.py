@@ -5,6 +5,7 @@ from app.core.exceptions import BusinessRuleError
 from app.models.chunk import Chunk
 from app.models.division import Division
 from app.models.document import Document
+from app.models.folder import Folder
 from app.models.document_version import DocumentVersion
 from app.models.extracted_content import ExtractedContent, ReviewStatus
 from app.models.organization import Organization
@@ -38,9 +39,12 @@ def template(db_session, qdrant):
     )
     db_session.add(program)
     db_session.flush()
+    folder = Folder(organization_id=org.id, name="Kepanitiaan")
+    db_session.add(folder)
+    db_session.flush()
     document = Document(
         organization_id=org.id, period_id=period.id, division_id=division.id,
-        program_id=program.id, title="D01 Struktur", document_type="struktur_panitia",
+        program_id=program.id, folder_id=folder.id, title="D01 Struktur", document_type="struktur_panitia",
     )
     db_session.add(document)
     db_session.flush()
@@ -85,6 +89,8 @@ def test_creates_isolated_copy_with_vectors(db_session, qdrant, template):
     doc = db_session.query(Document).filter(Document.organization_id == org_id).one()
     assert doc.title == "D01 Struktur"
     assert db_session.get(Program, doc.program_id).organization_id == org_id
+    folder = db_session.get(Folder, doc.folder_id)
+    assert (folder.name, folder.organization_id) == ("Kepanitiaan", org_id)
     version = db_session.query(DocumentVersion).filter(DocumentVersion.document_id == doc.id).one()
     content = db_session.query(ExtractedContent).filter(
         ExtractedContent.document_version_id == version.id

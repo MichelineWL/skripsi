@@ -24,5 +24,9 @@ class Document(Base):
         ForeignKey("divisions.id"),
         nullable=True,
     )
+    folder_id: Mapped[int | None] = mapped_column(
+        ForeignKey("folders.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     document_type: Mapped[str] = mapped_column(String(100), nullable=False)

@@ -26,11 +26,17 @@ class DocumentService:
         period_id: int | None = None,
         program_id: int | None = None,
         division_id: int | None = None,
+        folder_id: int | None = None,
     ):
         title = title.strip()
 
         if not title:
             raise BusinessRuleError("Document title cannot be empty.")
+
+        if folder_id is not None:
+            from app.services.folder_service import FolderService
+
+            FolderService(self.repository.db).validate(organization_id, folder_id)
 
         self._validate_context(
             organization_id=organization_id,
@@ -46,6 +52,7 @@ class DocumentService:
             period_id=period_id,
             program_id=program_id,
             division_id=division_id,
+            folder_id=folder_id,
         )
 
     def get_by_id(self, document_id: int):
