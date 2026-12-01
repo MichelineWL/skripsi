@@ -25,8 +25,8 @@
     pendingExclusion: null,
     files: [],
     folders: [],
-    // Folder yang sedang dibuka di halaman Dokumen: "all", "none", atau id.
-    folderFilter: "all",
+    // Folder yang sedang dibuka di halaman Dokumen: "root" atau id folder.
+    folderFilter: "root",
     // Folder untuk membatasi pencarian chatbot ("" = semua dokumen).
     askFolder: "",
     moveDocumentId: null,
@@ -147,7 +147,7 @@
   async function selectOrganization(organizationId) {
     state.organizationId = organizationId;
     state.catalogLoadedFor = null;
-    state.folderFilter = "all";
+    state.folderFilter = "root";
     state.askFolder = "";
     remember("dca.organizationId", organizationId);
     clearChat();
@@ -528,7 +528,7 @@
            title="${F.escapeHtml(v.file_name)}">${F.escapeHtml(file.title)}</a>`
       : `<span class="file-name">${F.escapeHtml(file.title)}</span>`;
     return `
-      <tr>
+      <tr draggable="true" data-drag-document="${file.document_id}">
         <td><div class="file-cell">${fileIcon(v && v.extension)}<div>${name}${versions}</div></div></td>
         <td class="col-date">${formatDate(v && v.uploaded_at)}</td>
         <td class="col-size">${formatSize(v && v.size_bytes)}</td>
@@ -597,9 +597,7 @@
   async function loadFolders() {
     if (!state.organizationId) return;
     state.folders = await api(`/folders/${query({ organization_id: state.organizationId })}`);
-    if (state.folderFilter !== "all" && state.folderFilter !== "none" && !folderById(state.folderFilter)) {
-      state.folderFilter = "all";
-    }
+    if (state.folderFilter !== "root" && !folderById(state.folderFilter)) state.folderFilter = "root";
     if (!folderById(state.askFolder)) state.askFolder = "";
     $("ask-scope").innerHTML = folderOptions("Semua dokumen", state.askFolder);
     $("ask-scope-wrap").hidden = state.folders.length === 0;
@@ -608,47 +606,77 @@
     renderFiles();
   }
 
-  function visibleFiles() {
-    const filter = state.folderFilter;
-    if (filter === "all") return state.files;
-    if (filter === "none") return state.files.filter((f) => !f.folder_id);
-    return state.files.filter((f) => String(f.folder_id) === String(filter));
+  const FOLDER_SVG = `<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.6c.6 0 1.2.25 1.6.7L12 6h6.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>`;
+  const EDIT_ICON = `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>`;
+  const TRASH_ICON = `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>`;
+  const touchOnly = window.matchMedia ? window.matchMedia("(hover: none)") : { matches: false };
+
+  function inRoot() {
+    return state.folderFilter === "root";
   }
 
-  function renderFolderBar() {
-    const count = (fn) => state.files.filter(fn).length;
-    const chip = (value, label, n) => {
-      const active = String(state.folderFilter) === String(value);
-      return `<button type="button" class="folder-chip${active ? " active" : ""}" data-folder="${value}"
-        aria-pressed="${active}">${F.escapeHtml(label)} <span class="folder-count">${n}</span></button>`;
-    };
-    const chips = [chip("all", "Semua", state.files.length)];
-    state.folders.forEach((f) => chips.push(chip(f.id, f.name, count((file) => file.folder_id === f.id))));
-    const loose = count((file) => !file.folder_id);
-    if (state.folders.length && loose) chips.push(chip("none", "Tanpa folder", loose));
-    chips.push(`<button type="button" class="folder-chip folder-new" data-folder-new>+ Folder baru</button>`);
-    $("folder-bar").innerHTML = chips.join("");
+  function visibleFiles() {
+    if (inRoot()) return state.files.filter((f) => !f.folder_id);
+    return state.files.filter((f) => String(f.folder_id) === String(state.folderFilter));
+  }
 
+  function folderRow(folder) {
+    const n = state.files.filter((f) => f.folder_id === folder.id).length;
+    const name = F.escapeHtml(folder.name);
+    return `
+      <tr class="folder-row" data-folder-row="${folder.id}" tabindex="0" aria-label="Folder ${name}, ${n} file"
+        title="Klik dua kali untuk membuka">
+        <td><div class="file-cell"><span class="folder-icon">${FOLDER_SVG}</span><span class="file-name">${name}</span></div></td>
+        <td class="col-date">—</td>
+        <td class="col-size">${n} file</td>
+        <td class="col-status"></td>
+        <td class="col-actions">
+          <button type="button" class="icon-button" data-folder-action="rename" data-folder-id="${folder.id}"
+            title="Ganti nama" aria-label="Ganti nama folder ${name}">${EDIT_ICON}</button>
+          <button type="button" class="icon-button" data-folder-action="delete" data-folder-id="${folder.id}"
+            title="Hapus folder" aria-label="Hapus folder ${name}">${TRASH_ICON}</button>
+        </td>
+      </tr>`;
+  }
+
+  function renderBreadcrumb() {
     const open = folderById(state.folderFilter);
-    $("folder-tools").hidden = !open;
-    if (open) $("folder-tools-name").textContent = `Folder: ${open.name}`;
+    $("crumb-root").classList.toggle("crumb-link", Boolean(open));
+    $("crumb-folder").hidden = !open;
+    if (open) $("crumb-folder").innerHTML = `<span aria-hidden="true">›</span> ${F.escapeHtml(open.name)}`;
   }
 
   function renderFiles() {
-    renderFolderBar();
+    renderBreadcrumb();
     const files = visibleFiles();
-    $("files-body").innerHTML = files.map(fileRow).join("");
-    const empty = files.length === 0;
+    const folders = inRoot() ? state.folders : [];
+    $("files-body").innerHTML = folders.map(folderRow).join("") + files.map(fileRow).join("");
+    const empty = files.length === 0 && folders.length === 0;
     $("files-empty").hidden = !empty;
     document.querySelector(".files thead").hidden = empty;
-    $("files-empty-title").textContent = state.folderFilter === "all" || !state.files.length
-      ? "Belum ada dokumen"
-      : "Folder ini masih kosong";
+    $("files-empty-title").textContent = inRoot() ? "Belum ada dokumen" : "Folder ini masih kosong";
   }
 
   function openFolder(value) {
     state.folderFilter = value;
     renderFiles();
+  }
+
+  function selectRow(row) {
+    $("files-body").querySelectorAll("tr.selected").forEach((r) => r.classList.remove("selected"));
+    if (row) row.classList.add("selected");
+  }
+
+  async function moveDocument(documentId, folderId) {
+    const file = state.files.find((f) => f.document_id === documentId);
+    if (!file || (file.folder_id || null) === (folderId || null)) return;
+    await api(`/documents/${documentId}/folder`, { method: "PUT", body: JSON.stringify({ folder_id: folderId }) });
+    file.folder_id = folderId;
+    renderFiles();
+    const target = folderById(folderId);
+    toast(target
+      ? `<strong>${F.escapeHtml(file.title)}</strong> dipindahkan ke folder <strong>${F.escapeHtml(target.name)}</strong>.`
+      : `<strong>${F.escapeHtml(file.title)}</strong> dikeluarkan dari folder.`, "ok");
   }
 
   function openFolderDialog(folder) {
@@ -672,8 +700,8 @@
         ? await api(`/folders/${editing.id}`, { method: "PUT", body: JSON.stringify({ name }) })
         : await api("/folders/", { method: "POST", body: JSON.stringify({ organization_id: state.organizationId, name }) });
       $("folder-dialog").close();
-      if (!editing) state.folderFilter = saved.id;
       await loadFolders();
+      if (!editing) toast(`Folder <strong>${F.escapeHtml(saved.name)}</strong> dibuat.`, "ok");
     } catch (error) {
       status($("folder-status"), F.escapeHtml(error.message), "error");
     } finally {
@@ -681,15 +709,14 @@
     }
   }
 
-  async function deleteFolder() {
-    const folder = folderById(state.folderFilter);
+  async function deleteFolder(folder) {
     if (!folder) return;
     const n = state.files.filter((f) => f.folder_id === folder.id).length;
     const detail = n ? ` ${n} dokumen di dalamnya tidak ikut terhapus, hanya keluar dari folder.` : "";
     if (!window.confirm(`Hapus folder "${folder.name}"?${detail}`)) return;
     try {
       await api(`/folders/${folder.id}`, { method: "DELETE" });
-      state.folderFilter = "all";
+      state.folderFilter = "root";
       state.catalogLoadedFor = null;
       await loadFolders();
       await loadCatalog();
@@ -716,19 +743,10 @@
 
   async function saveMove(event) {
     event.preventDefault();
-    const documentId = state.moveDocumentId;
-    const folderId = Number($("move-folder").value) || null;
     $("move-save").disabled = true;
     try {
-      await api(`/documents/${documentId}/folder`, { method: "PUT", body: JSON.stringify({ folder_id: folderId }) });
-      const file = state.files.find((f) => f.document_id === documentId);
-      if (file) file.folder_id = folderId;
+      await moveDocument(state.moveDocumentId, Number($("move-folder").value) || null);
       $("move-dialog").close();
-      renderFiles();
-      const target = folderById(folderId);
-      toast(target
-        ? `Dipindahkan ke folder <strong>${F.escapeHtml(target.name)}</strong>.`
-        : "Dokumen dikeluarkan dari folder.", "ok");
     } catch (error) {
       status($("move-status"), F.escapeHtml(error.message), "error");
     } finally {
@@ -1593,6 +1611,19 @@
         openPreview(Number(link.dataset.preview), Number(link.dataset.version) || null, link.dataset.versionLabel);
         return;
       }
+      const folderButton = event.target.closest("[data-folder-action]");
+      if (folderButton) {
+        const folder = folderById(folderButton.dataset.folderId);
+        if (folderButton.dataset.folderAction === "rename") openFolderDialog(folder);
+        else deleteFolder(folder);
+        return;
+      }
+      const folderRowEl = event.target.closest("[data-folder-row]");
+      if (folderRowEl) {
+        if (touchOnly.matches) openFolder(Number(folderRowEl.dataset.folderRow));
+        else selectRow(folderRowEl);
+        return;
+      }
       const button = event.target.closest("[data-file-action]");
       if (!button) return;
       if (button.dataset.fileAction === "history") {
@@ -1608,16 +1639,50 @@
       }
       openUploadDialog({ documentId: Number(button.dataset.document) });
     });
-    $("folder-bar").addEventListener("click", (event) => {
-      if (event.target.closest("[data-folder-new]")) {
-        openFolderDialog(null);
-        return;
-      }
-      const chip = event.target.closest("[data-folder]");
-      if (chip) openFolder(chip.dataset.folder);
+    $("folder-new").addEventListener("click", () => openFolderDialog(null));
+    $("crumb-root").addEventListener("click", () => openFolder("root"));
+    const body = $("files-body");
+    body.addEventListener("dblclick", (event) => {
+      const row = event.target.closest("[data-folder-row]");
+      if (row && !event.target.closest("button")) openFolder(Number(row.dataset.folderRow));
     });
-    $("folder-rename").addEventListener("click", () => openFolderDialog(folderById(state.folderFilter)));
-    $("folder-delete").addEventListener("click", deleteFolder);
+    body.addEventListener("keydown", (event) => {
+      const row = event.target.closest("[data-folder-row]");
+      if (row && event.key === "Enter" && event.target === row) openFolder(Number(row.dataset.folderRow));
+    });
+    // Seret dokumen ke folder (atau ke "Dokumen" untuk keluar dari folder).
+    body.addEventListener("dragstart", (event) => {
+      const row = event.target.closest("[data-drag-document]");
+      if (!row) return;
+      event.dataTransfer.setData("application/x-dca-document", row.dataset.dragDocument);
+      event.dataTransfer.effectAllowed = "move";
+    });
+    const dropTargets = [
+      [body, (event) => event.target.closest("[data-folder-row]"), (el) => Number(el.dataset.folderRow)],
+      [$("breadcrumb"), (event) => (inRoot() ? null : $("crumb-root")), () => null],
+    ];
+    dropTargets.forEach(([area, find, folderOf]) => {
+      area.addEventListener("dragover", (event) => {
+        if (![...event.dataTransfer.types].includes("application/x-dca-document")) return;
+        const target = find(event);
+        if (!target) return;
+        event.preventDefault();
+        target.classList.add("drop-target");
+      });
+      area.addEventListener("dragleave", (event) => {
+        const target = find(event);
+        if (target && !target.contains(event.relatedTarget)) target.classList.remove("drop-target");
+      });
+      area.addEventListener("drop", (event) => {
+        const id = Number(event.dataTransfer.getData("application/x-dca-document"));
+        const target = find(event);
+        if (!id || !target) return;
+        event.preventDefault();
+        event.stopPropagation();
+        target.classList.remove("drop-target");
+        moveDocument(id, folderOf(target)).catch((error) => showGlobal(error.message));
+      });
+    });
     $("folder-form").addEventListener("submit", saveFolder);
     $("folder-cancel").addEventListener("click", () => $("folder-dialog").close());
     $("move-form").addEventListener("submit", saveMove);

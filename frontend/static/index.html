@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Document Continuity Assistant</title>
-  <link rel="stylesheet" href="/styles.css?v=20261201a">
+  <link rel="stylesheet" href="/styles.css?v=20261201b">
 </head>
 <body class="app">
   <aside class="sidebar" aria-label="Navigasi">
@@ -76,15 +76,14 @@
 
     <section id="view-docs" class="page files-page" role="tabpanel" aria-labelledby="tab-docs" hidden>
       <div class="files-header">
-        <h2 class="page-title">Dokumen</h2>
-        <button type="button" id="upload-open" class="primary"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg> Unggah</button>
-      </div>
-
-      <div class="folder-bar" id="folder-bar" role="toolbar" aria-label="Folder dokumen"></div>
-      <div class="folder-tools" id="folder-tools" hidden>
-        <span id="folder-tools-name" class="folder-tools-name"></span>
-        <button type="button" class="link-button" id="folder-rename">Ganti nama</button>
-        <button type="button" class="link-button danger-link" id="folder-delete">Hapus folder</button>
+        <nav class="breadcrumb" id="breadcrumb" aria-label="Lokasi folder">
+          <h2 class="page-title"><button type="button" class="crumb" id="crumb-root">Dokumen</button></h2>
+          <span id="crumb-folder" class="crumb-folder" hidden></span>
+        </nav>
+        <div class="header-actions">
+          <button type="button" id="folder-new" class="secondary"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></svg> Folder baru</button>
+          <button type="button" id="upload-open" class="primary"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg> Unggah</button>
+        </div>
       </div>
 
       <div id="completeness" class="completeness" hidden></div>
@@ -341,7 +340,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/format.js?v=20261201a"></script>
-  <script src="/app.js?v=20261201a"></script>
+  <script src="/format.js?v=20261201b"></script>
+  <script src="/app.js?v=20261201b"></script>
 </body>
 </html>

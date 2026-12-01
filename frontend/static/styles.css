@@ -384,7 +384,7 @@ body.app { display: flex; min-height: 100vh; }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: 0.7; } }
 
 /* ---------- Dokumen ala OneDrive ---------- */
-.files-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.files-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .files-header .page-title { margin: 0; }
 .primary { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px;
   padding: 9px 16px; cursor: pointer; font-weight: 600; }
@@ -589,17 +589,22 @@ a.file-name:hover { color: var(--accent); text-decoration: underline; }
   .side-nav .tab { padding: 8px; font-size: 0.85rem; gap: 6px; }
 }
 
-/* ---------- folder dokumen ---------- */
-.folder-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-.folder-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--border);
-  border-radius: 999px; background: var(--surface); color: var(--text); font-size: 0.88rem; cursor: pointer; }
-.folder-chip:hover { border-color: var(--accent); color: var(--accent); }
-.folder-chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.folder-count { font-size: 0.78rem; opacity: 0.75; }
-.folder-new { border-style: dashed; color: var(--muted); }
-.folder-tools { display: flex; align-items: center; gap: 14px; margin: -4px 0 12px; font-size: 0.88rem; }
-.folder-tools-name { color: var(--muted); }
-.folder-tools .link-button { margin: 0; }
+/* ---------- folder dokumen (ala Drive) ---------- */
+.breadcrumb { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.crumb { background: none; border: 0; padding: 2px 6px; margin-left: -6px; border-radius: 6px; font: inherit; color: inherit; cursor: default; }
+.crumb.crumb-link { cursor: pointer; color: var(--muted); }
+.crumb.crumb-link:hover { background: #e9eef5; color: var(--text); }
+.crumb-folder { font-size: 1.4rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb-folder span { color: var(--muted); font-weight: 400; margin-right: 4px; }
+.crumb.drop-target { background: var(--info-bg); outline: 2px dashed var(--accent); }
+.header-actions { display: flex; gap: 8px; flex: none; }
+.folder-row { cursor: default; user-select: none; }
+.folder-row .file-name { font-weight: 500; }
+.folder-icon { flex: none; display: grid; place-items: center; width: 32px; height: 38px; color: #8a97a8; }
+.files tbody tr.selected { background: var(--info-bg); }
+.files tbody tr.folder-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.files tbody tr.drop-target { background: var(--info-bg); box-shadow: inset 0 0 0 2px var(--accent); }
+.files tbody tr[draggable="true"] { cursor: grab; }
 .danger-link { color: var(--err); }
 .small-dialog { width: min(420px, 92vw); }
 .ask-scope { display: flex; align-items: center; justify-content: flex-start; gap: 8px; max-width: 760px; width: calc(100% - 48px);
