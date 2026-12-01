@@ -326,3 +326,11 @@ def test_extract_rejects_pdf_with_only_empty_pages(
 
     with pytest.raises(BusinessRuleError):
         ExtractionService(db_session).extract(version.id)
+
+
+def test_ocr_pages_keep_their_lines_so_tables_stay_readable():
+    page = "JUDUL\nWaktu | Menu | Porsi\nSabtu pagi  |  Snack box | 440\n\nKeputusan: 1"
+
+    drafts = ChunkingService._split_paged_content(paged(page), keep_lines=True)
+
+    assert drafts[0].content == "JUDUL\nWaktu | Menu | Porsi\nSabtu pagi | Snack box | 440\nKeputusan: 1"

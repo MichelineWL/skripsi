@@ -76,6 +76,7 @@ class ChunkingService:
                 drafts = self._split_paged_content(
                     extracted_content.effective_content,
                     remove_preamble=remove_preamble,
+                    keep_lines=method == ExtractionService.OCR_METHOD,
                 )
             elif method == ExtractionService.DOCX_METHOD:
                 drafts = self._split_block_content(
@@ -203,6 +204,16 @@ class ChunkingService:
         """Collapse extraction-related whitespace into single spaces."""
         return re.sub(r"\s+", " ", content).strip()
 
+    @staticmethod
+    def _normalize_lines(content: str) -> str:
+        """Rapikan spasi per baris tetapi pertahankan baris baru.
+
+        Halaman PDF dan hasil OCR memuat tabel satu baris per baris
+        ("a | b | c"); jika baris dilebur, tabel tidak terbaca lagi.
+        """
+        lines = (re.sub(r"\s+", " ", line).strip() for line in content.splitlines())
+        return "\n".join(line for line in lines if line)
+
     @classmethod
     def _preprocess_content(
         cls,
@@ -253,7 +264,11 @@ class ChunkingService:
         cls,
         content: str,
         remove_preamble: bool = False,
+        keep_lines: bool = False,
     ) -> list[ChunkDraft]:
+        # pypdf sering memecah kalimat menjadi banyak baris, jadi baris
+        # dilebur; hasil OCR barisnya rapi (tabel per baris), jadi dipertahankan.
+        normalize = cls._normalize_lines if keep_lines else cls._normalize_whitespace
         separator = ExtractionService.PAGE_SEPARATOR
 
         start = (
@@ -271,7 +286,7 @@ class ChunkingService:
         for offset, page_text in enumerate(
             content[start:].split(separator)
         ):
-            normalized = cls._normalize_whitespace(page_text)
+            normalized = normalize(page_text)
 
             if normalized:
                 units.append((normalized, first_page + offset))
