@@ -390,3 +390,31 @@ def test_depleted_prepaid_credits_stop_without_fallback():
     with pytest.raises(BusinessRuleError, match="Saldo kredit Gemini habis"):
         gen.generate("p")
     assert calls == ["utama"]
+
+
+class FakePendingRepository:
+    def __init__(self, titles, total):
+        self.result = (titles, total)
+
+    def pending_review_titles(self, organization_id):
+        return self.result
+
+
+def test_unfinished_answer_mentions_documents_waiting_for_review():
+    retrieval = FakeRetrieval([])
+    retrieval.source_repository = FakePendingRepository(["Foto notulensi"], 1)
+    service = AnswerService(retrieval, generator=None, log_path=None)
+
+    response = service.answer("Berapa porsi konsumsi?", organization_id=1)
+
+    assert response["status"] == "insufficient_evidence"
+    assert any("Foto notulensi" in w and "Pemeriksaan" in w for w in response["warnings"])
+
+
+def test_answered_question_has_no_pending_notice():
+    retrieval = FakeRetrieval([result()])
+    retrieval.source_repository = FakePendingRepository(["Foto notulensi"], 1)
+    gen = FakeGenerator({"status": "answered", "answer": "Venue.", "citations": [1]})
+    service = AnswerService(retrieval, generator=gen, log_path=None)
+
+    assert service.answer("Apa tugas Logistik?", organization_id=1)["warnings"] == []

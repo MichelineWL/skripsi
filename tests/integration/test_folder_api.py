@@ -114,3 +114,16 @@ def test_source_repository_filters_versions_by_folder(client, db_session, orgs):
     repo = SourceRepository(db_session)
     assert repo.get_version_ids(organization_id=a.id, folder_id=folder["id"]) == [inside.id]
     assert repo.find_invalid_context(organization_id=a.id, folder_id=999) == ["folder_id"]
+
+
+def test_pending_review_titles_lists_unreviewed_documents(db_session, orgs):
+    from app.models.extracted_content import ExtractedContent
+
+    a, b = orgs
+    for org, title, status in ((a, "Foto", "needs_review"), (a, "Lama", "approved"), (b, "Lain", "needs_review")):
+        _, version = make_doc(db_session, org, title)
+        db_session.add(ExtractedContent(document_version_id=version.id, extraction_method="x", content="isi",
+                                        extraction_status="completed", review_status=status))
+    db_session.commit()
+
+    assert SourceRepository(db_session).pending_review_titles(a.id) == (["Foto"], 1)

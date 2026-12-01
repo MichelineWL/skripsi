@@ -109,6 +109,22 @@ class SourceRepository:
             ).all()
         )
 
+    def pending_review_titles(self, organization_id: int, limit: int = 3) -> tuple[list[str], int]:
+        """Judul dokumen yang isinya masih menunggu pemeriksaan (belum dicari chatbot)."""
+        rows = self.db.execute(
+            select(Document.title)
+            .join(DocumentVersion, DocumentVersion.document_id == Document.id)
+            .join(ExtractedContent, ExtractedContent.document_version_id == DocumentVersion.id)
+            .where(
+                Document.organization_id == organization_id,
+                ExtractedContent.extraction_status == "completed",
+                ExtractedContent.review_status == ReviewStatus.NEEDS_REVIEW,
+            )
+            .distinct()
+            .order_by(Document.title)
+        ).scalars().all()
+        return list(rows[:limit]), len(rows)
+
     def get_unapproved_content_ids(
         self,
         extracted_content_ids: Iterable[int],

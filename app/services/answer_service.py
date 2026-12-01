@@ -154,7 +154,7 @@ class GeminiAnswerGenerator:
 
     def __init__(self, client=None, model: str | None = None, sleep=time.sleep,
                  system_instruction: str | None = None, max_attempts: int | None = None,
-                 fallback_models: list[str] | None = None):
+                 fallback_models: list[str] | None = None, thinking_level: str | None = None):
         if client is None:
             if not settings.gemini_api_key:
                 raise BusinessRuleError("Gemini API key is not configured.")
@@ -167,6 +167,8 @@ class GeminiAnswerGenerator:
         fallbacks = settings.gemini_answer_fallback_models if fallback_models is None else fallback_models
         self.models = list(dict.fromkeys([self.model, *fallbacks]))
         self.max_attempts = max(1, max_attempts or settings.answer_retry_max_attempts)
+        # Mis. "low" untuk OCR: transkripsi tidak perlu penalaran panjang dan jauh lebih cepat.
+        self.thinking_level = thinking_level
         self._sleep = sleep
         self.system_instruction = system_instruction or SYSTEM_INSTRUCTION
         # Model yang benar-benar menjawab permintaan terakhir.
@@ -200,17 +202,23 @@ class GeminiAnswerGenerator:
             ) from last_error
         raise BusinessRuleError("Gagal menghubungi model AI.") from last_error
 
+    def _config(self) -> dict:
+        config = {
+            "system_instruction": self.system_instruction,
+            "temperature": 0,
+            "response_mime_type": "application/json",
+        }
+        if self.thinking_level:
+            config["thinking_config"] = {"thinking_level": self.thinking_level}
+        return config
+
     def _generate_with(self, model: str, prompt: str, attempts: int) -> str:
         for attempt in range(1, attempts + 1):
             try:
                 response = self.client.models.generate_content(
                     model=model,
                     contents=prompt,
-                    config={
-                        "system_instruction": self.system_instruction,
-                        "temperature": 0,
-                        "response_mime_type": "application/json",
-                    },
+                    config=self._config(),
                 )
                 return getattr(response, "text", "") or ""
             except Exception as exc:
@@ -255,6 +263,30 @@ class AnswerService:
         self.log_path = Path(log_path or settings.answer_log_path) if (
             log_path or settings.answer_log_path
         ) else None
+
+    def _add_pending_notice(self, response: dict, organization_id: int) -> None:
+        """Jika jawaban belum lengkap, beri tahu dokumen yang belum diperiksa.
+
+        Isi dokumen baru dipakai chatbot setelah disetujui di Pemeriksaan;
+        tanpa pemberitahuan ini pengguna mengira dokumennya tidak terbaca.
+        """
+        if response["status"] == AnswerStatus.ANSWERED:
+            return
+        repository = getattr(self.retrieval_service, "source_repository", None)
+        if repository is None or not hasattr(repository, "pending_review_titles"):
+            return
+        try:
+            titles, total = repository.pending_review_titles(organization_id)
+        except Exception:
+            return
+        if not total:
+            return
+        names = ", ".join(f"\"{t}\"" for t in titles)
+        more = f" dan {total - len(titles)} lainnya" if total > len(titles) else ""
+        response["warnings"].append(
+            f"{total} dokumen belum diperiksa ({names}{more}), jadi isinya belum dipakai chatbot. "
+            "Setujui dulu di halaman Pemeriksaan, lalu tanyakan lagi."
+        )
 
     @property
     def generator(self):
@@ -309,6 +341,7 @@ class AnswerService:
                 "model": None,
                 "prompt_version": PROMPT_VERSION,
             }
+            self._add_pending_notice(response, organization_id)
             self._log(response, organization_id, retrieval.get("filters"))
             return response
 
@@ -369,6 +402,7 @@ class AnswerService:
             "model": getattr(self.generator, "last_model", None) or getattr(self.generator, "model", None),
             "prompt_version": PROMPT_VERSION,
         }
+        self._add_pending_notice(response, organization_id)
         self._log(response, organization_id, retrieval.get("filters"))
         return response
 

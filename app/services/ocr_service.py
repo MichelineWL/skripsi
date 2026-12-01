@@ -8,7 +8,7 @@ diperiksa manusia sebelum dapat dicari chatbot.
 
 from app.core.exceptions import BusinessRuleError
 
-PROMPT_VERSION = "ocr-v1"
+PROMPT_VERSION = "ocr-v2"
 
 OCR_INSTRUCTION = """Kamu adalah mesin OCR untuk dokumen organisasi mahasiswa.
 Salin SEMUA teks yang terlihat pada dokumen apa adanya, dalam bahasa aslinya.
@@ -20,7 +20,10 @@ Aturan:
    Baris pertama tabel adalah judul kolom jika ada.
 4. Teks yang tidak terbaca tulis sebagai [tidak terbaca]. Jangan menebak
    angka, nama, atau tanggal yang tidak jelas.
-5. Abaikan elemen dekoratif tanpa teks.
+5. Teks yang dicoret (garis coret) tulis sebagai [dicoret: teks], misalnya
+   "jam [dicoret: 12.00] 17.00". Jangan hilangkan dan jangan gabungkan
+   dengan teks penggantinya.
+6. Abaikan elemen dekoratif tanpa teks.
 
 Balas HANYA dengan JSON: {"pages": ["teks halaman 1", "teks halaman 2", ...]}
 dengan tepat satu elemen untuk setiap halaman, sesuai urutan."""
@@ -44,7 +47,7 @@ class OcrService:
             from app.services.answer_service import GeminiAnswerGenerator
 
             self._generator = GeminiAnswerGenerator(
-                system_instruction=OCR_INSTRUCTION, max_attempts=3
+                system_instruction=OCR_INSTRUCTION, max_attempts=3, thinking_level="low"
             )
         return self._generator
 
