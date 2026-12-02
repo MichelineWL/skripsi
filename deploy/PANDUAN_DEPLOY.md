@@ -15,7 +15,7 @@ sementara), jadi batas 4,5 MB Vercel tidak berlaku; batas aplikasi tetap 25 MB.
 
 ## 1. Siapkan akun (sekali)
 
-1. **Supabase** (supabase.com), buat project, region **Southeast Asia (Singapore)**.
+1. **Supabase** (supabase.com), buat project, region Northeast Asia (Tokyo); Vercel ikut di Tokyo (hnd1) di vercel.json.
    - Storage > New bucket > nama `sources`, **jangan** dicentang Public.
    - Connect > **Session pooler** > salin connection string (port 5432),
      ganti `[YOUR-PASSWORD]` dengan password database.
@@ -30,7 +30,7 @@ sementara), jadi batas 4,5 MB Vercel tidak berlaku; batas aplikasi tetap 25 MB.
 Jalankan `reset_uat.ps1` dulu jika ingin data UAT yang bersih. Lalu:
 
 ```powershell
-$env:DATABASE_URL = "postgresql://postgres.xxxx:PASSWORD@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+$env:DATABASE_URL = "postgresql://postgres.xxxx:PASSWORD@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres"
 $env:SUPABASE_URL = "https://xxxx.supabase.co"
 $env:SUPABASE_SERVICE_KEY = "..."
 $env:QDRANT_URL = "https://xxxx.cloud.qdrant.io:6333"
