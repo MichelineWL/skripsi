@@ -193,6 +193,8 @@ def main() -> None:
     parser.add_argument("--source-qdrant", required=True)
     parser.add_argument("--source-collection", default="uat_fkd_chunks",
                         help="nama koleksi Qdrant lokal (UAT: uat_fkd_chunks)")
+    parser.add_argument("--skip-db", action="store_true",
+                        help="database sudah tersalin; lanjutkan dari unggah berkas")
     parser.add_argument("--answer-log")
     parser.add_argument("--uat-responses")
     args = parser.parse_args()
@@ -206,10 +208,15 @@ def main() -> None:
     source_engine = create_engine(f"sqlite:///{Path(args.source_db).resolve().as_posix()}")
     target_engine = create_engine(target_url, connect_args={"prepare_threshold": None})
 
-    log("1/4 Menyalin database...")
-    copy_tables(source_engine, target_engine)
+    store = SupabaseFileStore()
+    log(f"Supabase: {store.url}")
+    if args.skip_db:
+        log("1/4 Database dilewati (--skip-db).")
+    else:
+        log("1/4 Menyalin database...")
+        copy_tables(source_engine, target_engine)
     log("2/4 Mengunggah berkas ke Supabase Storage...")
-    upload_files(target_engine, SupabaseFileStore(), Path(args.source_files))
+    upload_files(target_engine, store, Path(args.source_files))
     log("3/4 Menyalin vektor ke Qdrant Cloud...")
     copy_vectors(Path(args.source_qdrant), args.source_collection)
     log("4/4 Menyalin log penelitian...")

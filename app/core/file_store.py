@@ -22,6 +22,14 @@ REMOTE_PREFIX = "supabase://"
 _CACHE_DIR = Path(tempfile.gettempdir()) / "dca-sources"
 
 
+def clean_url(url: str) -> str:
+    """Spasi/kutip tersalin dibuang; https:// ditambahkan jika tidak ada."""
+    url = (url or "").strip().strip("'\"").strip().rstrip("/")
+    if url and not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    return url
+
+
 def is_remote(stored_path: str) -> bool:
     return (stored_path or "").startswith(REMOTE_PREFIX)
 
@@ -73,8 +81,8 @@ class SupabaseFileStore:
     remote = True
 
     def __init__(self, url: str | None = None, key: str | None = None, bucket: str | None = None, client=None):
-        self.url = (url or settings.supabase_url).rstrip("/")
-        self.key = key or settings.supabase_service_key
+        self.url = clean_url(url or settings.supabase_url)
+        self.key = (key or settings.supabase_service_key).strip().strip("'\"").strip()
         self.bucket = bucket or settings.supabase_bucket
         if client is None:
             import httpx

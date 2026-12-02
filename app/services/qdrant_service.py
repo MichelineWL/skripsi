@@ -40,7 +40,10 @@ def _shared_cloud_client() -> QdrantClient:
     with _shared_lock:
         client = _shared_clients.get(settings.qdrant_url)
         if client is None:
-            client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key or None, timeout=30)
+            from app.core.file_store import clean_url
+
+            api_key = settings.qdrant_api_key.strip().strip("'\"").strip() or None
+            client = QdrantClient(url=clean_url(settings.qdrant_url), api_key=api_key, timeout=30)
             _shared_clients[settings.qdrant_url] = client
         return client
 
