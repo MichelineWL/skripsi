@@ -109,6 +109,31 @@ class SourceRepository:
             ).all()
         )
 
+    def latest_versions_by_title(
+        self, organization_id: int, allowed_version_ids: Iterable[int] | None = None
+    ) -> tuple[dict[int, str], dict[int, int]]:
+        """Judul tiap dokumen organisasi dan id versi terbarunya
+        (dibatasi ke allowed_version_ids jika diberikan)."""
+        latest = (
+            select(DocumentVersion.document_id, func.max(DocumentVersion.version_number).label("number"))
+            .group_by(DocumentVersion.document_id)
+            .subquery()
+        )
+        statement = (
+            select(Document.id, Document.title, DocumentVersion.id)
+            .join(DocumentVersion, DocumentVersion.document_id == Document.id)
+            .join(latest, (latest.c.document_id == Document.id) & (latest.c.number == DocumentVersion.version_number))
+            .where(Document.organization_id == organization_id)
+        )
+        allowed = set(allowed_version_ids) if allowed_version_ids is not None else None
+        titles, versions = {}, {}
+        for document_id, title, version_id in self.db.execute(statement):
+            if allowed is not None and version_id not in allowed:
+                continue
+            titles[document_id] = title
+            versions[document_id] = version_id
+        return titles, versions
+
     def pending_review_titles(self, organization_id: int, limit: int = 3) -> tuple[list[str], int]:
         """Judul dokumen yang isinya masih menunggu pemeriksaan (belum dicari chatbot)."""
         rows = self.db.execute(

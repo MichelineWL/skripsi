@@ -4,6 +4,7 @@ from app.core.exceptions import BusinessRuleError
 from app.repositories.source_repository import SourceRepository
 from app.services.embedding_service import EmbeddingService
 from app.services.qdrant_service import QdrantService
+from app.services.title_match import named_documents
 
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,37 @@ class RetrievalService:
         self.qdrant_service = (
             qdrant_service or QdrantService()
         )
+
+    NOTE_LOCATOR_PREFIX = "Catatan pemeriksa"
+
+    def _add_named_document_points(self, query, query_vector, points, limit, organization_id, version_ids):
+        """Jika pertanyaan menyebut judul dokumen, potongan isi dokumen itu
+        ikut diambil. Potongan isi tidak memuat judul, sehingga tanpa ini
+        catatan pemeriksa (yang memuat judul) selalu menang."""
+        finder = getattr(self.source_repository, "latest_versions_by_title", None)
+        if finder is None:
+            return points
+        titles, versions = finder(organization_id, version_ids)
+        named = named_documents(query, titles)
+        if not named:
+            return points
+
+        extra = self.qdrant_service.search(
+            query_vector=query_vector,
+            limit=limit * 2,
+            organization_id=organization_id,
+            document_version_ids=[versions[d] for d in named],
+        )
+        seen = {getattr(point, "id", None) for point in points} - {None}
+        content = [
+            p for p in extra
+            if getattr(p, "id", None) not in seen
+            and not str((p.payload or {}).get("locator", "")).startswith(self.NOTE_LOCATOR_PREFIX)
+        ][: max(2, limit // 2)]
+        if not content:
+            return points
+        # Potongan isi dokumen yang disebut didahulukan; sisanya hasil biasa.
+        return (content + list(points))[: max(limit, len(content))]
 
     def search(
         self,
@@ -109,6 +141,9 @@ class RetrievalService:
             limit=limit,
             organization_id=organization_id,
             document_version_ids=version_ids,
+        )
+        points = self._add_named_document_points(
+            query, query_vector, points, limit, organization_id, version_ids
         )
 
         payloads = [
