@@ -1,0 +1,12 @@
+# Data lokal dan berkas pengembangan tidak ikut di-deploy.
+.venv/
+uat/
+uat_backup/
+uat_responses/
+storage/
+evaluation/
+tests/
+docs/
+*.db
+*.ps1
+__pycache__/

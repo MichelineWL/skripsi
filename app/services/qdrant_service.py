@@ -12,6 +12,7 @@ from qdrant_client.models import (
     FieldCondition,
     MatchAny,
     MatchValue,
+    PayloadSchemaType,
 )
 
 from app.core.config import settings
@@ -35,6 +36,15 @@ def _shared_client(path: str) -> QdrantClient:
         return client
 
 
+def _shared_cloud_client() -> QdrantClient:
+    with _shared_lock:
+        client = _shared_clients.get(settings.qdrant_url)
+        if client is None:
+            client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key or None, timeout=30)
+            _shared_clients[settings.qdrant_url] = client
+        return client
+
+
 def close_shared_clients() -> None:
     with _shared_lock:
         for client in _shared_clients.values():
@@ -47,6 +57,10 @@ class QdrantService:
         if client is not None:
             self.client = client
             self._shared = False
+        elif settings.qdrant_url:
+            # Qdrant Cloud (deploy): klien HTTP biasa, tanpa kunci folder.
+            self.client = _shared_cloud_client()
+            self._shared = True
         else:
             self.client = _shared_client(str(Path(settings.qdrant_path)))
             self._shared = True
@@ -63,18 +77,24 @@ class QdrantService:
             self._ensure_collection()
 
     def _ensure_collection(self):
-        if self.client.collection_exists(
+        if not self.client.collection_exists(
             self.collection_name
         ):
-            return
-
-        self.client.create_collection(
-            collection_name=self.collection_name,
-            vectors_config=VectorParams(
-                size=self.vector_size,
-                distance=Distance.COSINE,
-            ),
-        )
+            self.client.create_collection(
+                collection_name=self.collection_name,
+                vectors_config=VectorParams(
+                    size=self.vector_size,
+                    distance=Distance.COSINE,
+                ),
+            )
+            if settings.qdrant_url:
+                # Qdrant Cloud menolak filter pada kolom tanpa indeks.
+                for field in ("organization_id", "document_version_id"):
+                    self.client.create_payload_index(
+                        collection_name=self.collection_name,
+                        field_name=field,
+                        field_schema=PayloadSchemaType.INTEGER,
+                    )
 
     def upsert_chunk(
         self,

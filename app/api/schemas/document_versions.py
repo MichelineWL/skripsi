@@ -23,6 +23,23 @@ class DocumentVersionResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+class DirectUploadRequest(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    size: int = Field(gt=0)
+
+
+class DirectUploadTicket(BaseModel):
+    # False: kirim berkas ke /versions/upload seperti biasa (penyimpanan lokal).
+    direct: bool
+    upload_url: str | None = None
+    upload_key: str | None = None
+
+
+class DirectUploadComplete(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    upload_key: str = Field(min_length=1, max_length=300)
+
+
 class DocumentVersionUploadResponse(BaseModel):
     version: DocumentVersionResponse
     extracted_content_id: int | None = None

@@ -69,9 +69,18 @@ class ExtractionService:
                 "Document version not found."
             )
 
+        from app.core.file_store import is_remote, store_for
+
         file_path = Path(version.file_path)
 
         try:
+            if is_remote(version.file_path):
+                # Supabase Storage: unduh ke folder sementara lalu baca seperti biasa.
+                try:
+                    file_path = store_for(version.file_path).local_path(version.file_path)
+                except ResourceNotFoundError as exc:
+                    raise BusinessRuleError("Source file does not exist.") from exc
+
             if not file_path.exists():
                 raise BusinessRuleError(
                     "Source file does not exist."

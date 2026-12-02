@@ -17,6 +17,9 @@ class DocumentVersion(Base):
     version_number: Mapped[int] = mapped_column(nullable=False)
     file_path: Mapped[str] = mapped_column(String(500), nullable=False)
     file_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Ukuran berkas (byte); dicatat saat unggah karena berkas di Supabase
+    # tidak bisa dibaca ukurannya tanpa mengunduh.
+    file_size: Mapped[int | None] = mapped_column(nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),

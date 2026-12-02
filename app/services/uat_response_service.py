@@ -40,6 +40,15 @@ class UatResponseService:
             if participant_path is not None
             else self.path.with_name("participants.jsonl")
         )
+        # Lokal: berkas JSONL; deploy (Postgres): tabel research_records.
+        from app.core.record_log import DatabaseRecordLog, JsonlRecordLog, uses_database
+
+        if path is None and uses_database():
+            self.responses = DatabaseRecordLog("uat_response")
+            self.participants = DatabaseRecordLog("uat_participant")
+        else:
+            self.responses = JsonlRecordLog(self.path)
+            self.participants = JsonlRecordLog(self.participant_path)
 
     def register_participant(self, nickname: str) -> dict:
         """Memberi kode peserta berurutan (P01, P02, ...) dan kelompok 1-4
@@ -61,10 +70,10 @@ class UatResponseService:
                     "nickname": nickname,
                     "registered_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 }
-                self.participant_path.parent.mkdir(parents=True, exist_ok=True)
-                with self.participant_path.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-        except OSError as exc:
+                self.participants.append(record)
+        except DuplicateNicknameError:
+            raise
+        except Exception as exc:
             raise BusinessRuleError("Pendaftaran peserta gagal. Mohon hubungi peneliti.") from exc
         return {"participant_code": record["participant_code"], "group": record["group"]}
 
@@ -88,10 +97,7 @@ class UatResponseService:
         return None
 
     def _read_participants(self) -> list[dict]:
-        if not self.participant_path.is_file():
-            return []
-        lines = self.participant_path.read_text(encoding="utf-8").splitlines()
-        return [json.loads(line) for line in lines if line.strip()]
+        return self.participants.read()
 
     def save(self, submission: dict) -> dict:
         record = {
@@ -100,20 +106,13 @@ class UatResponseService:
             **submission,
         }
         try:
-            with _lock:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                with self.path.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-        except OSError as exc:
+            self.responses.append(record)
+        except Exception as exc:
             raise BusinessRuleError("Jawaban gagal disimpan. Mohon hubungi fasilitator.") from exc
         return {"id": record["id"], "received_at": record["received_at"]}
 
     def list_all(self) -> list[dict]:
-        if not self.path.is_file():
-            return []
-        with _lock:
-            lines = self.path.read_text(encoding="utf-8").splitlines()
-        return [json.loads(line) for line in lines if line.strip()]
+        return self.responses.read()
 
     def to_csv(self) -> str:
         """Satu baris per pengiriman; setiap jawaban menjadi satu kolom."""

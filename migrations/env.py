@@ -21,8 +21,10 @@ config = context.config
 
 # DATABASE_URL (mis. database UAT terpisah) menimpa sqlalchemy.url di alembic.ini.
 import os as _os
+from app.core.config import sqlalchemy_url
 if _os.environ.get("DATABASE_URL"):
-    config.set_main_option("sqlalchemy.url", _os.environ["DATABASE_URL"])
+    # "%" (mis. di kata sandi) harus digandakan untuk configparser.
+    config.set_main_option("sqlalchemy.url", sqlalchemy_url(_os.environ["DATABASE_URL"]).replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

@@ -44,7 +44,14 @@ class Settings(BaseSettings):
     embedding_tokens_per_minute: int = 24000
     embedding_retry_max_attempts: int = 5
 
-    # Qdrant
+    # Supabase Storage untuk berkas asli (deploy). Kosong = folder lokal.
+    supabase_url: str = ""
+    supabase_service_key: str = ""
+    supabase_bucket: str = "sources"
+
+    # Qdrant. Jika QDRANT_URL terisi (Qdrant Cloud), qdrant_path diabaikan.
+    qdrant_url: str = ""
+    qdrant_api_key: str = ""
     qdrant_path: str = "storage/qdrant"
     qdrant_collection_name: str = "dca_chunks"
     qdrant_vector_size: int = 3072
@@ -63,6 +70,15 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+
+def sqlalchemy_url(url: str) -> str:
+    """Connection string Supabase ("postgresql://..." atau "postgres://...")
+    diarahkan ke driver psycopg 3 yang terpasang."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
 
 
 settings = Settings()

@@ -1,13 +1,29 @@
 import pytest
 
+from app.models.document import Document
+from app.models.document_version import DocumentVersion
 from app.models.extracted_content import ExtractedContent
+from app.models.organization import Organization
 from app.models.chunk import Chunk
 from app.services.chunking_service import ChunkingService
 
 
 def create_extracted_content(db_session, content="This is extracted text."):
+    # Versi dokumen nyata diperlukan karena foreign key ditegakkan (seperti Postgres).
+    version = db_session.get(DocumentVersion, 1)
+    if version is None:
+        organization = Organization(name="Org Chunk")
+        db_session.add(organization)
+        db_session.flush()
+        document = Document(organization_id=organization.id, title="SOP", document_type="sop")
+        db_session.add(document)
+        db_session.flush()
+        version = DocumentVersion(id=1, document_id=document.id, version_number=1,
+                                  file_path="sop.txt", file_hash="h")
+        db_session.add(version)
+        db_session.flush()
     extracted_content = ExtractedContent(
-        document_version_id=1,
+        document_version_id=version.id,
         extraction_method="text",
         content=content,
         extraction_status="success",

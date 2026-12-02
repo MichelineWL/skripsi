@@ -65,6 +65,35 @@
     return body;
   }
 
+  // Mengirim berkas sebagai versi baru. Jika server memakai Supabase
+  // Storage, berkas dikirim langsung ke Supabase lalu server memprosesnya;
+  // jika tidak, berkas dikirim ke server seperti biasa.
+  async function sendFile(documentId, file) {
+    const ticket = await api(`/documents/${documentId}/versions/upload-url`, {
+      method: "POST",
+      body: JSON.stringify({ filename: file.name, size: file.size }),
+    });
+    if (!ticket.direct) {
+      const form = new FormData();
+      form.append("file", file);
+      return api(`/documents/${documentId}/versions/upload`, { method: "POST", body: form });
+    }
+    const put = await fetch(ticket.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    if (!put.ok) {
+      const error = new Error("Berkas gagal dikirim ke penyimpanan. Periksa koneksi lalu coba lagi.");
+      error.status = put.status;
+      throw error;
+    }
+    return api(`/documents/${documentId}/versions/upload-complete`, {
+      method: "POST",
+      body: JSON.stringify({ filename: file.name, upload_key: ticket.upload_key }),
+    });
+  }
+
   function query(params) {
     const search = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
@@ -1118,12 +1147,9 @@
         documentId = doc.id;
       }
 
-      const form = new FormData();
-      form.append("file", file);
-
       let result;
       try {
-        result = await api(`/documents/${documentId}/versions/upload`, { method: "POST", body: form });
+        result = await sendFile(documentId, file);
       } catch (error) {
         // Jangan tinggalkan dokumen tanpa versi jika berkasnya ditolak.
         if (newDocument) await api(`/documents/${documentId}`, { method: "DELETE" }).catch(() => null);

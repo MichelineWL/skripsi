@@ -62,6 +62,11 @@ class UploadService:
         self.storage_root = Path(
             storage_root or settings.source_storage_path
         ).resolve()
+        # Supabase Storage dipakai jika dikonfigurasi (deploy); folder
+        # tujuan yang diberikan eksplisit (tes) selalu lokal.
+        from app.core.file_store import LocalFileStore, get_file_store
+
+        self.file_store = LocalFileStore(self.storage_root) if storage_root else get_file_store()
         self.max_bytes = (
             max_bytes
             if max_bytes is not None
@@ -76,7 +81,10 @@ class UploadService:
     ):
         if self.document_repository.get_by_id(document_id) is None:
             raise ResourceNotFoundError("Document not found.")
+        self.check_extension(filename)
+        return self.store_bytes(document_id, filename, self._read_limited(stream))
 
+    def check_extension(self, filename: str | None) -> str:
         extension = Path(filename or "").suffix.lower()
 
         if extension not in self.SUPPORTED_EXTENSIONS:
@@ -85,8 +93,67 @@ class UploadService:
                 "Gunakan PDF, TXT, DOCX, XLSX, PNG, atau JPG.",
                 status_code=415,
             )
+        return extension
 
-        data = self._read_limited(stream)
+    def check_size(self, size: int) -> None:
+        if size > self.max_bytes:
+            raise UploadRejectedError(
+                f"Berkas melebihi batas {self.max_bytes / (1024 * 1024):g} MB.",
+                status_code=413,
+            )
+        if size <= 0:
+            raise UploadRejectedError("Berkas kosong.", status_code=422)
+
+    INCOMING_PREFIX = "incoming/"
+
+    def direct_upload_ticket(self, document_id: int, filename: str, size: int) -> dict:
+        if self.document_repository.get_by_id(document_id) is None:
+            raise ResourceNotFoundError("Document not found.")
+        extension = self.check_extension(filename)
+        self.check_size(size)
+        if not self.file_store.remote:
+            return {"direct": False}
+        import uuid
+
+        key = f"{self.INCOMING_PREFIX}{document_id}/{uuid.uuid4().hex}{extension}"
+        return {
+            "direct": True,
+            "upload_url": self.file_store.signed_upload_url(key),
+            "upload_key": key,
+        }
+
+    def complete_direct_upload(self, document_id: int, filename: str, upload_key: str):
+        """Membaca berkas yang sudah diunggah browser ke folder incoming/,
+        memeriksanya seperti unggahan biasa, lalu menyimpannya sebagai versi."""
+        prefix = f"{self.INCOMING_PREFIX}{document_id}/"
+        if (
+            not self.file_store.remote
+            or not upload_key.startswith(prefix)
+            or ".." in upload_key
+            or "/" in upload_key[len(prefix):]
+        ):
+            raise UploadRejectedError("Unggahan tidak dikenali. Coba unggah ulang.", status_code=400)
+
+        incoming = self.file_store.stored_path(upload_key)
+        try:
+            data = self.file_store.read_bytes(incoming)
+        except ResourceNotFoundError as exc:
+            raise UploadRejectedError("Berkas belum sampai di penyimpanan. Coba unggah ulang.", status_code=400) from exc
+        try:
+            return self.store_bytes(document_id, filename, data)
+        finally:
+            # Salinan sementara selalu dihapus, berhasil atau ditolak.
+            try:
+                self.file_store.delete(incoming)
+            except Exception:
+                pass
+
+    def store_bytes(self, document_id: int, filename: str | None, data: bytes):
+        """Memvalidasi isi berkas lalu menyimpannya sebagai versi baru."""
+        if self.document_repository.get_by_id(document_id) is None:
+            raise ResourceNotFoundError("Document not found.")
+        extension = self.check_extension(filename)
+        self.check_size(len(data))
         self._validate_content(extension, data)
 
         file_hash = hashlib.sha256(data).hexdigest()
@@ -103,24 +170,8 @@ class UploadService:
                 f"{duplicate.version_number} dokumen yang sama."
             )
 
-        target = (
-            self.storage_root
-            / str(document_id)
-            / f"{file_hash[:12]}_{self.safe_filename(filename, extension)}"
-        )
-
-        # Pengaman tambahan: tujuan wajib tetap di dalam storage_root.
-        if self.storage_root not in target.resolve().parents:
-            raise UploadRejectedError(
-                "Nama berkas tidak valid.",
-                status_code=422,
-            )
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        written_here = not target.exists()
-
-        if written_here:
-            target.write_bytes(data)
+        key = f"{document_id}/{file_hash[:12]}_{self.safe_filename(filename, extension)}"
+        stored_path, written_here = self._save(key, data, extension)
 
         next_number = max(
             (v.version_number for v in versions),
@@ -131,13 +182,37 @@ class UploadService:
             return self.version_repository.create(
                 document_id=document_id,
                 version_number=next_number,
-                file_path=str(target),
+                file_path=stored_path,
                 file_hash=file_hash,
+                file_size=len(data),
             )
         except Exception:
             if written_here:
-                target.unlink(missing_ok=True)
+                try:
+                    self.file_store.delete(stored_path)
+                except Exception:
+                    pass
             raise
+
+    CONTENT_TYPES = {
+        ".pdf": "application/pdf",
+        ".txt": "text/plain",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+    }
+
+    def _save(self, key: str, data: bytes, extension: str) -> tuple[str, bool]:
+        if not self.file_store.remote:
+            target = (self.storage_root / key).resolve()
+            # Pengaman tambahan: tujuan wajib tetap di dalam storage_root.
+            if self.storage_root not in target.parents:
+                raise UploadRejectedError("Nama berkas tidak valid.", status_code=422)
+            written_here = not target.exists()
+            return self.file_store.save(key, data), written_here
+        return self.file_store.save(key, data, self.CONTENT_TYPES.get(extension)), True
 
     def _read_limited(self, stream: BinaryIO) -> bytes:
         buffer = bytearray()

@@ -18,6 +18,7 @@ from sqlalchemy import delete, func, select, update
 
 from app.core.config import settings
 from app.core.exceptions import BusinessRuleError, ResourceNotFoundError
+from app.core.file_store import LocalFileStore, is_remote, store_for
 from app.models.chunk import Chunk
 from app.models.decision_context import DecisionContext
 from app.models.document import Document
@@ -132,19 +133,12 @@ class DocumentDeletionService:
             )
             if still_used:
                 continue
-            path = Path(raw)
-            if not path.is_absolute():
-                path = Path.cwd() / path
-            path = path.resolve()
-            # Hanya berkas di dalam folder penyimpanan yang boleh dihapus.
-            if self.storage_root not in path.parents:
-                continue
             try:
-                path.unlink(missing_ok=True)
-                removed += 1
-                parent = path.parent
-                if parent != self.storage_root and not any(parent.iterdir()):
-                    parent.rmdir()
-            except OSError:
-                logger.warning("Berkas %s tidak dapat dihapus.", path)
+                # Berkas lokal hanya dihapus jika ada di dalam folder penyimpanan.
+                store = store_for(raw) if is_remote(raw) else LocalFileStore(self.storage_root)
+                if store.delete(raw):
+                    removed += 1
+            except Exception:
+                # Database sudah bersih; berkas yang tertinggal tidak terlihat pengguna.
+                logger.warning("Berkas %s tidak dapat dihapus.", raw)
         return removed

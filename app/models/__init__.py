@@ -16,6 +16,7 @@ from app.models.knowledge_answer import KnowledgeAnswer
 from app.models.decision_context import DecisionContext
 from app.models.task_guide import TaskGuide
 from app.models.lesson_learned import LessonLearned
+from app.models.research_record import ResearchRecord
 
 
 __all__ = [

@@ -3,6 +3,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from app.api.schemas.document_versions import (
+    DirectUploadComplete,
+    DirectUploadRequest,
+    DirectUploadTicket,
     DocumentVersionCreate,
     DocumentVersionStatusUpdate,
     DocumentVersionResponse,
@@ -94,6 +97,63 @@ def upload_document_version(
             detail=str(exc),
         ) from exc
 
+    return _extract_after_upload(version, extraction_service, extract)
+
+
+@router.post(
+    "/{document_id}/versions/upload-url",
+    response_model=DirectUploadTicket,
+)
+def request_direct_upload(
+    document_id: int,
+    payload: DirectUploadRequest,
+    upload_service: Annotated[UploadService, Depends(get_upload_service)],
+):
+    """Saat berkas disimpan di Supabase, browser mengunggah langsung ke
+    Supabase lewat tautan sementara (batas ukuran permintaan Vercel 4,5 MB
+    tidak berlaku). Di penyimpanan lokal, jawabannya direct=false."""
+    try:
+        return upload_service.direct_upload_ticket(document_id, payload.filename, payload.size)
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UploadRejectedError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{document_id}/versions/upload-complete",
+    response_model=DocumentVersionUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def complete_direct_upload(
+    document_id: int,
+    payload: DirectUploadComplete,
+    upload_service: Annotated[UploadService, Depends(get_upload_service)],
+    extraction_service: Annotated[
+        ExtractionService,
+        Depends(get_extraction_service),
+    ],
+    extract: bool = True,
+):
+    try:
+        version = upload_service.complete_direct_upload(
+            document_id, payload.filename, payload.upload_key
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DuplicateResourceError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UploadRejectedError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except BusinessRuleError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return _extract_after_upload(version, extraction_service, extract)
+
+
+def _extract_after_upload(version, extraction_service, extract: bool) -> dict:
     response = {"version": version}
 
     if not extract:

@@ -15,6 +15,7 @@ class DocumentVersionRepository:
         file_path: str,
         file_hash: str,
         processing_status: str = "uploaded",
+        file_size: int | None = None,
     ) -> DocumentVersion:
         version = DocumentVersion(
             document_id=document_id,
@@ -22,6 +23,7 @@ class DocumentVersionRepository:
             file_path=file_path,
             file_hash=file_hash,
             processing_status=processing_status,
+            file_size=file_size,
         )
 
         self.db.add(version)

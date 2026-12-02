@@ -15,6 +15,7 @@ from app.models.chunk import Chunk
 from app.models.document import Document
 from app.models.document_version import DocumentVersion
 from app.models.extracted_content import ExtractedContent, ReviewStatus
+from app.core.file_store import is_remote, store_for
 from app.services.title_service import is_generic_title
 
 
@@ -81,7 +82,8 @@ class LibraryService:
             })
         return rows
 
-    def file_for_version(self, document_id: int, version_id: int | None = None) -> tuple[Path, str]:
+    def stored_file(self, document_id: int, version_id: int | None = None) -> tuple[str, str]:
+        """Lokasi berkas (path lokal atau supabase://...) dan nama tampilannya."""
         statement = select(DocumentVersion).where(DocumentVersion.document_id == document_id)
         if version_id is not None:
             statement = statement.where(DocumentVersion.id == version_id)
@@ -91,24 +93,28 @@ class LibraryService:
         version = self.db.scalars(statement).first()
         if version is None:
             raise ResourceNotFoundError("Berkas tidak ditemukan.")
+        return version.file_path, display_name(version.file_path)
 
-        path = Path(version.file_path)
-        if not path.is_file():
-            raise ResourceNotFoundError("Berkas asli tidak tersedia di penyimpanan.")
-        return path, display_name(version.file_path)
+    def file_for_version(self, document_id: int, version_id: int | None = None) -> tuple[Path, str]:
+        """Path lokal yang bisa dibaca (berkas Supabase diunduh ke folder sementara)."""
+        stored, name = self.stored_file(document_id, version_id)
+        return store_for(stored).local_path(stored), name
 
     # ---------- internal ----------
 
     @staticmethod
     def _version_view(version: DocumentVersion) -> dict:
-        path = Path(version.file_path)
         name = display_name(version.file_path)
+        size = version.file_size
+        if size is None and not is_remote(version.file_path):
+            path = Path(version.file_path)
+            size = path.stat().st_size if path.is_file() else None
         return {
             "id": version.id,
             "version_number": version.version_number,
             "file_name": name,
             "extension": Path(name).suffix.lower().lstrip("."),
-            "size_bytes": path.stat().st_size if path.is_file() else None,
+            "size_bytes": size,
             "uploaded_at": version.uploaded_at,
         }
 

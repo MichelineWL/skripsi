@@ -263,6 +263,10 @@ class AnswerService:
         self.log_path = Path(log_path or settings.answer_log_path) if (
             log_path or settings.answer_log_path
         ) else None
+        # Lokal: berkas JSONL; deploy (Postgres): tabel research_records.
+        from app.core.record_log import JsonlRecordLog, record_log
+
+        self._records = JsonlRecordLog(log_path) if log_path else record_log("answer_log", settings.answer_log_path)
 
     def _add_pending_notice(self, response: dict, organization_id: int) -> None:
         """Jika jawaban belum lengkap, beri tahu dokumen yang belum diperiksa.
@@ -455,7 +459,7 @@ class AnswerService:
 
     def _log(self, response: dict, organization_id: int, filters) -> None:
         """Simpan setiap tanya-jawab untuk evaluasi (Bab 3.6.2)."""
-        if self.log_path is None:
+        if self._records is None:
             return
         context = getattr(self, "_log_context", None) or {}
         started = context.get("started")
@@ -484,8 +488,7 @@ class AnswerService:
             "prompt_version": response["prompt_version"],
         }
         try:
-            self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            with self.log_path.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-        except OSError:
-            logger.warning("Could not write answer log to %s", self.log_path)
+            self._records.append(record)
+        except Exception:
+            # Log evaluasi tidak boleh menggagalkan jawaban untuk pengguna.
+            logger.warning("Could not write answer log (%s)", self.log_path)
