@@ -1,12 +1,14 @@
 # Data lokal dan berkas pengembangan tidak ikut di-deploy.
-.venv/
-uat/
-uat_backup/
-uat_responses/
-storage/
-evaluation/
-tests/
-docs/
+# Diawali "/" supaya hanya folder di akar proyek yang dibuang
+# (frontend/static/uat, halaman formulir UAT, tetap ikut).
+/.venv/
+/uat/
+/uat_backup/
+/uat_responses/
+/storage/
+/evaluation/
+/tests/
+/docs/
 *.db
 *.ps1
 __pycache__/
