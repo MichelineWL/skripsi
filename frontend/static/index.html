@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Document Continuity Assistant</title>
-  <link rel="stylesheet" href="/styles.css?v=20261201c">
+  <link rel="stylesheet" href="/styles.css?v=20261202b">
 </head>
 <body class="app">
   <aside class="sidebar" aria-label="Navigasi">
@@ -200,6 +200,19 @@
       </form>
     </dialog>
 
+    <dialog id="delete-dialog" class="upload-dialog small-dialog" aria-labelledby="delete-title">
+      <form id="delete-form" method="dialog">
+        <h2 id="delete-title" class="dialog-title">Hapus dokumen?</h2>
+        <p id="delete-doc-name" class="delete-name"></p>
+        <p class="hint">Semua versi, teks yang sudah diperiksa, dan jawaban pertanyaan pemeriksaan ikut terhapus. Chatbot tidak akan lagi memakai isi dokumen ini. Tindakan ini tidak bisa dibatalkan.</p>
+        <div id="delete-status" aria-live="polite"></div>
+        <div class="dialog-actions">
+          <button type="button" id="delete-cancel" class="secondary">Batal</button>
+          <button type="submit" id="delete-save" class="danger">Hapus dokumen</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="rename-dialog" class="upload-dialog small-dialog" aria-labelledby="rename-title">
       <form id="rename-form" method="dialog">
         <h2 id="rename-title" class="dialog-title">Ganti nama dokumen</h2>
@@ -357,7 +370,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/format.js?v=20261201c"></script>
-  <script src="/app.js?v=20261201c"></script>
+  <script src="/format.js?v=20261202b"></script>
+  <script src="/app.js?v=20261202b"></script>
 </body>
 </html>

@@ -12,7 +12,15 @@ from app.core.exceptions import (
     BusinessRuleError,
     ResourceNotFoundError,
 )
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.services.document_deletion_service import DocumentDeletionService
 from app.services.document_service import DocumentService
+
+
+def get_document_deletion_service(db: Annotated[Session, Depends(get_db)]) -> DocumentDeletionService:
+    return DocumentDeletionService(db)
 
 
 router = APIRouter(
@@ -141,12 +149,18 @@ def update_document(
 )
 def delete_document(
     document_id: int,
-    service: DocumentServiceDep,
+    deletion: Annotated[DocumentDeletionService, Depends(get_document_deletion_service)],
 ):
+    # Hapus dokumen beserta versi, teks, potongan, vektor, dan berkas aslinya.
     try:
-        service.delete(document_id)
+        deletion.delete(document_id)
     except ResourceNotFoundError as exc:
         raise HTTPException(
             status_code=404,
+            detail=str(exc),
+        ) from exc
+    except BusinessRuleError as exc:
+        raise HTTPException(
+            status_code=400,
             detail=str(exc),
         ) from exc

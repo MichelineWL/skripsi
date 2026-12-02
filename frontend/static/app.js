@@ -31,6 +31,7 @@
     askFolder: "",
     moveDocumentId: null,
     renameDocumentId: null,
+    deleteDocumentId: null,
     folderEditing: null,
   };
 
@@ -547,6 +548,8 @@
             title="Unggah versi baru" aria-label="Unggah versi baru ${F.escapeHtml(file.title)}"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg></button>
           ${v ? `<a class="icon-button" href="/library/${file.document_id}/file?download=true"
             title="Unduh" aria-label="Unduh ${F.escapeHtml(file.title)}">${DOWNLOAD_ICON}</a>` : ""}
+          <button type="button" class="icon-button" data-file-action="delete" data-document="${file.document_id}"
+            title="Hapus" aria-label="Hapus ${F.escapeHtml(file.title)}">${TRASH_ICON}</button>
         </td>
       </tr>
       ${file.version_count > 1 ? historyRows(file) : ""}`;
@@ -940,6 +943,42 @@
   function updateTitleHint() {
     const title = $("doc-title").value.trim();
     $("doc-title-hint").hidden = !title || !F.isGenericTitle(title);
+  }
+
+  // ---------- hapus dokumen ----------
+
+  function openDeleteDialog(documentId) {
+    const file = state.files.find((f) => f.document_id === documentId);
+    if (!file) return;
+    state.deleteDocumentId = documentId;
+    status($("delete-status"), "");
+    const versions = file.version_count > 1 ? ` (${file.version_count} versi)` : "";
+    $("delete-doc-name").textContent = `${file.title}${versions}`;
+    $("delete-dialog").showModal();
+    $("delete-cancel").focus();
+  }
+
+  async function confirmDelete(event) {
+    event.preventDefault();
+    const documentId = state.deleteDocumentId;
+    if (!documentId) return;
+    const file = state.files.find((f) => f.document_id === documentId);
+    $("delete-save").disabled = true;
+    status($("delete-status"), `<span class="dots"><i></i><i></i><i></i></span> Menghapus…`, "info");
+    try {
+      await api(`/documents/${documentId}`, { method: "DELETE" });
+      $("delete-dialog").close();
+      state.deleteDocumentId = null;
+      state.catalogLoadedFor = null;
+      loadDocsView();
+      loadFolders().catch(() => null);
+      refreshReviewCount();
+      toast(`<strong>${F.escapeHtml(file ? file.title : "Dokumen")}</strong> sudah dihapus.`, "ok");
+    } catch (error) {
+      status($("delete-status"), F.escapeHtml(error.message), "error");
+    } finally {
+      $("delete-save").disabled = false;
+    }
   }
 
   // ---------- nama dokumen ----------
@@ -1710,6 +1749,10 @@
         openRenameDialog(Number(button.dataset.document));
         return;
       }
+      if (button.dataset.fileAction === "delete") {
+        openDeleteDialog(Number(button.dataset.document));
+        return;
+      }
       openUploadDialog({ documentId: Number(button.dataset.document) });
     });
     $("folder-new").addEventListener("click", () => openFolderDialog(null));
@@ -1760,6 +1803,8 @@
     $("folder-cancel").addEventListener("click", () => $("folder-dialog").close());
     $("move-form").addEventListener("submit", saveMove);
     $("rename-form").addEventListener("submit", saveRename);
+    $("delete-form").addEventListener("submit", confirmDelete);
+    $("delete-cancel").addEventListener("click", () => $("delete-dialog").close());
     $("rename-cancel").addEventListener("click", () => $("rename-dialog").close());
     $("rename-suggest").addEventListener("click", requestTitleSuggestion);
     $("doc-title").addEventListener("input", updateTitleHint);
