@@ -1023,7 +1023,7 @@
     status($("rename-status"), "");
     $("rename-input").value = title;
     $("rename-intro").textContent = F.isGenericTitle(title)
-      ? `Nama "${title}" belum menjelaskan isinya. Penerus lebih mudah menemukan dokumen ini jika namanya jelas.`
+      ? `Nama "${title}" belum menjelaskan isinya. Penerus dan chatbot lebih mudah memakai dokumen ini jika namanya jelas.`
       : `Nama sekarang: "${title}".`;
     $("rename-dialog").showModal();
     if (options.suggest) requestTitleSuggestion();
@@ -1710,18 +1710,8 @@
     wrap(loadUploadView)();
   }
 
-  // Tanya dokumen tampil sebagai panel yang dibuka dari tombol bulat,
-  // jadi halaman Dokumen/Pemeriksaan tetap terlihat di belakangnya.
-  function setChatOpen(open) {
-    $("view-ask").hidden = !open;
-    $("chat-fab").setAttribute("aria-expanded", String(open));
-    document.body.classList.toggle("chat-open", open);
-    if (open) $("question-input").focus();
-  }
-
   function showTab(name) {
-    if (name === "ask") { setChatOpen(true); return; }
-    ["docs", "review"].forEach((tab) => {
+    ["ask", "docs", "review"].forEach((tab) => {
       const active = tab === name;
       $(`tab-${tab}`).setAttribute("aria-selected", String(active));
       $(`view-${tab}`).hidden = !active;
@@ -1921,12 +1911,8 @@
     });
     $("new-chat").addEventListener("click", () => {
       startNewChat();
-      setChatOpen(true);
-    });
-    $("chat-fab").addEventListener("click", () => setChatOpen($("view-ask").hidden));
-    $("chat-close").addEventListener("click", () => setChatOpen(false));
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !$("view-ask").hidden && !document.querySelector("dialog[open]")) setChatOpen(false);
+      showTab("ask");
+      $("question-input").focus();
     });
     $("chat-suggest").addEventListener("click", (event) => {
       const button = event.target.closest("[data-question]");
