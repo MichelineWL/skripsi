@@ -863,3 +863,31 @@ label, dialog label, .reviewer-field, .review-toolbar label { color: var(--text)
 /* Riwayat tampil sebagai anak menu Chatbot: menjorok dengan garis vertikal */
 .chat-history { margin: 2px 0 4px 24px; padding-left: 10px; border-left: 1px solid var(--border); width: auto; }
 .history-item { padding: 6px 10px; font-size: 0.85rem; }
+
+/* Buka-tutup percakapan lama; daftar tanpa warna sorotan */
+.nav-row { position: relative; }
+.nav-row .tab { padding-right: 40px; }
+.history-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px;
+  background: none; color: inherit; cursor: pointer;
+}
+.history-toggle svg { transition: transform 0.15s; }
+.history-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.history-toggle:hover { background: rgb(47 43 61 / 0.08); }
+.nav-row .tab[aria-selected="true"] + .history-toggle { color: #fff; }
+.nav-row .tab[aria-selected="true"] + .history-toggle:hover { background: rgb(255 255 255 / 0.18); }
+.history-item, .history-item:hover, .history-item.active { background: none; color: var(--text); }
+.history-item:hover { color: var(--heading); text-decoration: underline; }
+.history-item.active { color: var(--heading); font-weight: 600; }
+@media (max-width: 800px) { .history-toggle { display: none !important; } .nav-row .tab { padding-right: 6px; } }
+@media (max-width: 800px) { .nav-row { flex: 1 0 auto; display: flex; } .nav-row .tab { flex: 1; } }
+
+/* Menu samping tanpa warna: hanya tombol Percakapan baru yang berwarna.
+   Menu yang sedang dibuka cukup ditandai teks tebal dan latar abu sangat tipis. */
+.side-nav .tab[aria-selected="true"] {
+  background: rgb(47 43 61 / 0.06); color: var(--heading); font-weight: 600; box-shadow: none;
+}
+.side-nav .tab[aria-selected="true"] .count { background: var(--lbl-warning-bg); color: var(--lbl-warning); }
+.nav-row .tab[aria-selected="true"] + .history-toggle { color: var(--heading); }
+.nav-row .tab[aria-selected="true"] + .history-toggle:hover { background: rgb(47 43 61 / 0.08); }

@@ -368,7 +368,10 @@
   function renderHistory(store = loadStore()) {
     const box = $("chat-history");
     const items = store.list.filter((c) => c.entries.length);
-    box.hidden = items.length === 0;
+    const open = recall("dca.historyOpen") !== "0";
+    $("history-toggle").hidden = items.length === 0;
+    $("history-toggle").setAttribute("aria-expanded", String(open));
+    box.hidden = items.length === 0 || !open;
     box.innerHTML = `<ul>${items.map((c) => `
       <li><button type="button" class="history-item${c.id === store.current ? " active" : ""}"
         data-conversation="${F.escapeHtml(c.id)}" title="${F.escapeHtml(c.title)}">${F.escapeHtml(c.title)}</button></li>`).join("")}</ul>`;
@@ -2013,6 +2016,11 @@
     $("identity-change").addEventListener("click", askIdentity);
     $("identity-dialog").addEventListener("cancel", (event) => {
       if (!state.identity) event.preventDefault();
+    });
+    $("history-toggle").addEventListener("click", () => {
+      const open = $("history-toggle").getAttribute("aria-expanded") !== "true";
+      remember("dca.historyOpen", open ? "1" : "0");
+      renderHistory();
     });
     $("chat-history").addEventListener("click", (event) => {
       const item = event.target.closest("[data-conversation]");
