@@ -800,20 +800,23 @@
     const missing = labels("missing");
     const pending = labels("needs_review");
     const total = present.length + missing.length + pending.length;
-    const percent = total ? Math.round((present.length / total) * 100) : 0;
-    const chips = (list, cls) => list.map((label) => `<span class="chip ${cls}">${F.escapeHtml(label)}</span>`).join(" ");
+    const CHECK = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+    const EMPTY = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>`;
+    const WAIT = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></svg>`;
+    const row = (label, cls, icon, text) => `<li class="kl-item ${cls}"><span class="kl-icon">${icon}</span>
+      <span class="kl-label">${F.escapeHtml(label)}</span><span class="kl-state">${text}</span></li>`;
+    const rows = [
+      ...missing.map((l) => row(l, "kl-missing", EMPTY, "Belum ada")),
+      ...pending.map((l) => row(l, "kl-pending", WAIT, "Menunggu pemeriksaan")),
+      ...present.map((l) => row(l, "kl-found", CHECK, "Ada")),
+    ].join("");
     box.innerHTML = `
-      <div class="completeness-head">
+      <div class="kl-head">
         <strong>Kelengkapan dokumen wajib</strong>
-        <span>${present.length} dari ${total} jenis sudah ada</span>
+        <span class="kl-count">${present.length} dari ${total} jenis ada</span>
       </div>
-      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${present.length}">
-        <span style="width:${percent}%"></span>
-      </div>
-      ${present.length ? `<p class="completeness-line">Sudah ada: ${chips(present, "chip-ok")}</p>` : ""}
-      ${missing.length ? `<p class="completeness-line">Belum ada: ${chips(missing, "chip-missing")}</p>` : ""}
-      ${pending.length ? `<p class="completeness-line">Menunggu pemeriksaan: ${chips(pending, "")}</p>` : ""}
-      <p class="hint">Dihitung per jenis dokumen yang wajib diserahkan. Dokumen lain, misalnya rundown, tidak ikut dihitung.</p>`;
+      <ul class="kl-list">${rows}</ul>
+      <p class="kl-note">Hanya menghitung jenis dokumen wajib. Dokumen lain, misalnya rundown, tidak dihitung.</p>`;
     box.hidden = false;
   }
 
