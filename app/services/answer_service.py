@@ -288,7 +288,7 @@ class AnswerService:
         names = ", ".join(f"\"{t}\"" for t in titles)
         more = f" dan {total - len(titles)} lainnya" if total > len(titles) else ""
         response["warnings"].append(
-            f"{total} dokumen belum diperiksa ({names}{more}), jadi isinya belum dipakai chatbot. "
+            f"{total} dokumen belum diperiksa ({names}{more}), jadi isinya belum dipakai untuk menjawab. "
             "Setujui dulu di halaman Pemeriksaan, lalu tanyakan lagi."
         )
 
