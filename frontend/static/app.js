@@ -676,6 +676,7 @@
     const open = folderById(state.folderFilter);
     $("crumb-root").classList.toggle("crumb-link", Boolean(open));
     $("crumb-folder").hidden = !open;
+    $("folder-back").hidden = !open;
     if (open) $("crumb-folder").innerHTML = `<span aria-hidden="true">›</span> ${F.escapeHtml(open.name)}`;
   }
 
@@ -742,11 +743,33 @@
     }
   }
 
+  // Konfirmasi memakai jendela aplikasi, bukan pop-up bawaan browser
+  // (yang menampilkan alamat situs seperti "127.0.0.1 says").
+  function askConfirm(message, { title = "Konfirmasi", ok = "Lanjutkan", danger = false } = {}) {
+    return new Promise((resolve) => {
+      const dialog = $("confirm-dialog");
+      $("confirm-title").textContent = title;
+      $("confirm-message").textContent = message;
+      $("confirm-ok").textContent = ok;
+      $("confirm-ok").classList.toggle("danger", danger);
+      const finish = (answer) => {
+        $("confirm-ok").onclick = $("confirm-cancel").onclick = dialog.oncancel = null;
+        dialog.close();
+        resolve(answer);
+      };
+      $("confirm-ok").onclick = () => finish(true);
+      $("confirm-cancel").onclick = () => finish(false);
+      dialog.oncancel = (event) => { event.preventDefault(); finish(false); };
+      dialog.showModal();
+      $("confirm-cancel").focus();
+    });
+  }
+
   async function deleteFolder(folder) {
     if (!folder) return;
     const n = state.files.filter((f) => f.folder_id === folder.id).length;
     const detail = n ? ` ${n} dokumen di dalamnya tidak ikut terhapus, hanya keluar dari folder.` : "";
-    if (!window.confirm(`Hapus folder "${folder.name}"?${detail}`)) return;
+    if (!(await askConfirm(`Hapus folder "${folder.name}"?${detail}`, { title: "Hapus folder", ok: "Hapus", danger: true }))) return;
     try {
       await api(`/folders/${folder.id}`, { method: "DELETE" });
       state.folderFilter = "root";
@@ -1262,8 +1285,9 @@
     return [...document.querySelectorAll("#review-form textarea")].some((box) => box.value !== (box.dataset.saved || ""));
   }
 
-  function closeReview(force) {
-    if (!force && reviewIsDirty() && !window.confirm("Jawaban belum disimpan. Tetap kembali?")) return false;
+  async function closeReview(force) {
+    if (!force && reviewIsDirty()
+      && !(await askConfirm("Jawaban yang sudah diketik belum disimpan dan akan hilang.", { title: "Kembali tanpa menyimpan?", ok: "Kembali" }))) return false;
     state.review.detail = null;
     $("review-detail").hidden = true;
     $("review-list-view").hidden = false;
@@ -1318,7 +1342,7 @@
     if (!detail || state.review.busy) return;
     if (regenerate) {
       const typed = [...$("review-questions").querySelectorAll("textarea")].some((t) => t.value.trim());
-      if (typed && !window.confirm("Jawaban yang sudah diketik akan hilang. Buat ulang pertanyaan?")) return;
+      if (typed && !(await askConfirm("Jawaban yang sudah diketik akan hilang.", { title: "Buat ulang pertanyaan?", ok: "Buat ulang" }))) return;
     }
     const id = detail.id;
     state.review.busy = true;
@@ -1347,7 +1371,7 @@
   }
 
   async function openReview(id) {
-    if (state.review.detail && state.review.detail.id !== id && !closeReview(false)) return;
+    if (state.review.detail && state.review.detail.id !== id && !(await closeReview(false))) return;
     status($("review-action-status"), "");
     try {
       const detail = await api(`/reviews/${id}`);
@@ -1628,7 +1652,7 @@
   }
 
   async function removeExclusion(exclusionId) {
-    if (!window.confirm("Batalkan tanda “tidak berlaku”? Status akan kembali menjadi belum ditemukan.")) return;
+    if (!(await askConfirm("Status akan kembali menjadi belum ditemukan.", { title: "Batalkan tanda “tidak berlaku”?", ok: "Batalkan tanda" }))) return;
     try {
       await api(`/checklist/exclusions/${exclusionId}${query({ organization_id: state.organizationId })}`, { method: "DELETE" });
       loadChecklist();
@@ -1781,6 +1805,7 @@
     });
     $("folder-new").addEventListener("click", () => openFolderDialog(null));
     $("crumb-root").addEventListener("click", () => openFolder("root"));
+    $("folder-back").addEventListener("click", () => openFolder("root"));
     const body = $("files-body");
     body.addEventListener("dblclick", (event) => {
       const row = event.target.closest("[data-folder-row]");

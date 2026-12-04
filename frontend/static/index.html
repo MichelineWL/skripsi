@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/styles.css?v=20261204i">
+  <link rel="stylesheet" href="/styles.css?v=20261204k">
 </head>
 <body class="app">
   <aside class="sidebar" aria-label="Navigasi">
@@ -79,6 +79,7 @@
     <section id="view-docs" class="page files-page" role="tabpanel" aria-labelledby="tab-docs" hidden>
       <div class="files-header">
         <nav class="breadcrumb" id="breadcrumb" aria-label="Lokasi folder">
+          <button type="button" id="folder-back" class="back-button" hidden><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> Kembali</button>
           <h2 class="page-title"><button type="button" class="crumb" id="crumb-root">Dokumen</button></h2>
           <span id="crumb-folder" class="crumb-folder" hidden></span>
         </nav>
@@ -301,7 +302,7 @@
 
       <section id="review-detail" class="review-detail" hidden aria-labelledby="review-detail-title">
         <div class="detail-head">
-          <button type="button" id="review-close" class="secondary">Kembali</button>
+          <button type="button" id="review-close" class="back-button"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> Kembali ke daftar</button>
           <div class="detail-name">
             <h2 id="review-detail-title"></h2>
             <div id="review-detail-meta" class="hint"></div>
@@ -363,8 +364,8 @@
         <span id="preview-sub" class="hint"></span>
       </div>
       <a id="preview-download" class="secondary-link" href="#">Unduh</a>
-      <button type="button" id="preview-close" class="icon-button always" aria-label="Tutup pratinjau">
-        <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      <button type="button" id="preview-close" class="back-button" aria-label="Tutup pratinjau">
+        <svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg> Tutup
       </button>
     </div>
     <div id="preview-body" class="preview-body"></div>
@@ -374,5 +375,15 @@
 
   <script src="/format.js?v=20261202c"></script>
   <script src="/app.js?v=20261202c"></script>
+  <dialog id="confirm-dialog" class="upload-dialog small-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title" class="dialog-title">Konfirmasi</h2>
+      <p id="confirm-message"></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirm-cancel" class="secondary">Batal</button>
+        <button type="button" id="confirm-ok" class="primary">Lanjutkan</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

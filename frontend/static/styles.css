@@ -815,3 +815,32 @@ dialog::backdrop { background: rgb(47 43 61 / 0.5); }
 }
 @media (min-width: 801px) and (max-width: 1440px) { .files .col-size { display: none; } }
 @media (min-width: 1000px) { .files-page { grid-template-columns: minmax(0, 1fr) minmax(220px, 20%); } }
+
+/* Tombol kembali yang jelas: panah + teks, berlatar tipis */
+.back-button {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  padding: 7px 14px 7px 10px; border: 0; border-radius: 6px; cursor: pointer;
+  background: rgb(var(--accent-rgb) / 0.12); color: var(--accent); font: inherit; font-weight: 600; font-size: 0.9rem;
+}
+.back-button:hover { background: rgb(var(--accent-rgb) / 0.2); }
+.breadcrumb #folder-back { margin-right: 6px; }
+#confirm-message { margin: 0 0 4px; line-height: 1.55; }
+/* Judul langkah pemeriksaan di dalam kartu, bukan menempel di tepi atas */
+.step legend { float: left; width: 100%; padding: 0; margin-bottom: 10px; }
+.step legend + * { clear: both; }
+
+/* Tipografi seperti admin dashboard: Public Sans, teks abu keunguan,
+   judul lebih gelap dengan ketebalan 500, keterangan abu muda. */
+:root { --text: #6d6b77; --heading: #444050; --muted: #acaab1; }
+body { color: var(--text); font-size: 0.9375rem; line-height: 1.375; font-weight: 400; }
+h1, h2, h3, h4, .page-title, .dialog-title, .panel-title, .chat-empty h2, .detail-name h2,
+.sidebar .brand h1, .kl-head strong, .step legend, .preview-name h2 { color: var(--heading); font-weight: 500; }
+.page-title { font-weight: 500; }
+.file-name, .kl-label, .review-item-main strong, .identity span { color: var(--heading); font-weight: 500; }
+.files th, .catalog thead th { color: var(--heading); font-weight: 500; }
+.hint, .brand-sub, .file-versions, .kl-note, .kl-count, .composer-hint, .page-lead,
+.col-date, .col-size, .sidebar-foot, .review-item-main .hint, .detail-name .hint { color: var(--muted); }
+.side-nav .tab { color: var(--heading); }
+.answer-text, .excerpt p, .pv-doc { color: var(--text); }
+label, dialog label, .reviewer-field, .review-toolbar label { color: var(--text); }
+.chip-muted, .status-muted, .status-info { color: var(--muted); }
