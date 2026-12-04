@@ -692,3 +692,126 @@ button.danger:hover:not(:disabled) { filter: brightness(0.92); }
 .kl-found .kl-icon { color: var(--lbl-success); }
 .kl-missing .kl-icon { color: var(--lbl-warning); }
 .kl-missing .kl-label { font-weight: 600; }
+
+/* =====================================================================
+   Gaya admin dashboard untuk seluruh halaman (4 Des 2026)
+   Latar abu sangat muda, kartu putih berbayang lembut tanpa garis,
+   menu aktif berwarna penuh, tombol berbayang, tabel berjudul kapital.
+   ===================================================================== */
+:root {
+  --bg: #f8f7fa;
+  --surface: #ffffff;
+  --text: #444050;
+  --heading: #2f2b3d;
+  --muted: #8b8a93;
+  --border: #e6e6e8;
+  --accent: #1f5fa8;
+  --accent-rgb: 31 95 168;
+  --card-shadow: 0 3px 12px rgb(47 43 61 / 0.14);
+  --radius: 6px;
+}
+body { background: var(--bg); color: var(--text); font-size: 15px; }
+h1, h2, h3, .page-title, .dialog-title, .panel-title, .chat-empty h2, .detail-name h2 { color: var(--heading); }
+
+/* Menu samping: putih berbayang, item aktif berwarna penuh */
+.sidebar { background: #fff; border-right: 0; box-shadow: 0 2px 8px rgb(47 43 61 / 0.12); z-index: 5; padding: 20px 14px; }
+.sidebar .brand h1 { font-size: 1rem; font-weight: 700; color: var(--heading); }
+.sidebar .brand-sub { color: var(--muted); }
+.new-chat { border: 0; border-radius: 6px; background: rgb(var(--accent-rgb) / 0.16); color: var(--accent); font-weight: 600; }
+.new-chat:hover { background: rgb(var(--accent-rgb) / 0.24); color: var(--accent); border: 0; }
+.side-nav { gap: 4px; }
+.side-nav .tab { border-radius: 6px; color: var(--text); padding: 9px 14px; }
+.side-nav .tab:hover { background: rgb(47 43 61 / 0.06); }
+.side-nav .tab[aria-selected="true"] {
+  background: linear-gradient(270deg, rgb(var(--accent-rgb) / 0.7) 0%, rgb(var(--accent-rgb)) 100%);
+  color: #fff; font-weight: 500; box-shadow: 0 2px 6px rgb(var(--accent-rgb) / 0.3);
+}
+.side-nav .tab[aria-selected="true"] .count { background: #fff; color: var(--accent); }
+.sidebar-foot { color: var(--muted); }
+.identity span { color: var(--heading); font-weight: 500; }
+
+/* Kartu */
+.panel, .completeness, .review-item, .step, .table-wrap, .files-page .drop-zone {
+  background: #fff; border: 0; border-radius: var(--radius); box-shadow: var(--card-shadow);
+}
+.files-page .drop-zone { overflow: hidden; }
+.review-preview { border: 0; box-shadow: var(--card-shadow); background: #fff; }
+.page-title { font-weight: 600; font-size: 1.375rem; }
+
+/* Tabel: judul kolom kapital kecil */
+.files th, .catalog thead th {
+  background: #fff; color: var(--heading); font-size: 0.8125rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.02em; padding: 14px 12px; border-bottom: 1px solid var(--border);
+}
+.files td, .catalog th, .catalog td { border-bottom-color: var(--border); }
+.files td { padding: 12px; }
+.files tbody tr:hover { background: rgb(47 43 61 / 0.04); }
+.file-name { color: var(--heading); }
+.col-date, .col-size { color: var(--text); }
+
+/* Tombol */
+.primary, button.primary {
+  background: var(--accent); color: #fff; border: 0; border-radius: 6px; font-weight: 500;
+  box-shadow: 0 2px 6px rgb(var(--accent-rgb) / 0.3);
+}
+.primary:hover:not(:disabled), button.primary:hover:not(:disabled) { filter: brightness(0.92); }
+button.secondary {
+  background: rgb(var(--accent-rgb) / 0.16); color: var(--accent); border: 0; border-radius: 6px; font-weight: 500;
+}
+button.secondary:hover:not(:disabled) { background: rgb(var(--accent-rgb) / 0.24); }
+button.danger { background: #ea5455; border: 0; color: #fff; border-radius: 6px; box-shadow: 0 2px 6px rgb(234 84 85 / 0.3); }
+.primary.danger { background: #ea5455; box-shadow: 0 2px 6px rgb(234 84 85 / 0.3); }
+.secondary-link { border-radius: 6px; }
+
+/* Isian */
+select, textarea, input[type="text"] { border: 1px solid #d1d0d4; border-radius: 6px; color: var(--text); padding: 8px 12px; }
+select:focus, textarea:focus, input[type="text"]:focus {
+  outline: none; border-color: var(--accent); box-shadow: 0 2px 6px rgb(var(--accent-rgb) / 0.2);
+}
+
+/* Dialog */
+dialog { border: 0; border-radius: 6px; box-shadow: 0 8px 28px rgb(47 43 61 / 0.25); padding: 22px; }
+dialog::backdrop { background: rgb(47 43 61 / 0.5); }
+
+/* Pemberitahuan bergaya label */
+.notice-info { background: rgb(0 186 209 / 0.16); color: #00a3b7; }
+.notice-warn, .answer-missing { background: rgb(255 159 67 / 0.16); color: #d97b20; }
+.notice-error { background: rgb(234 84 85 / 0.16); color: #ea5455; }
+.escalate { background: rgb(var(--accent-rgb) / 0.1); border-left-color: var(--accent); }
+
+/* Chatbot */
+.msg-user { background: var(--accent); color: #fff; border-radius: 6px 6px 0 6px; box-shadow: 0 2px 6px rgb(var(--accent-rgb) / 0.3); }
+.msg-user .msg-scope { color: rgb(255 255 255 / 0.85); }
+.msg-bot { background: #fff; border-radius: 6px 6px 6px 0; box-shadow: var(--card-shadow); padding: 14px 18px; }
+.sources { border-top-color: var(--border); }
+.composer { border: 0; border-radius: 6px; box-shadow: var(--card-shadow); }
+.composer:focus-within { box-shadow: 0 3px 12px rgb(var(--accent-rgb) / 0.3); }
+.send { border-radius: 6px; box-shadow: 0 2px 6px rgb(var(--accent-rgb) / 0.3); }
+.suggestion { border: 0; border-radius: 6px; background: rgb(var(--accent-rgb) / 0.12); color: var(--accent); }
+.suggestion:hover { background: rgb(var(--accent-rgb) / 0.2); color: var(--accent); }
+
+/* Pemeriksaan */
+.catalog tr.selected th, .catalog tr.selected td, .files tbody tr.selected { background: rgb(var(--accent-rgb) / 0.08); }
+.step legend { color: var(--heading); }
+
+@media (max-width: 800px) {
+  .sidebar { padding: 10px 12px; box-shadow: 0 2px 8px rgb(47 43 61 / 0.1); }
+}
+@media (min-width: 801px) { .files th:first-child, .files td:first-child { width: 48%; } }
+@media (min-width: 801px) {
+  table.files { table-layout: fixed; }
+  .files th:first-child, .files td:first-child { width: auto; }
+  .files .col-date { width: 130px; } .files .col-size { width: 90px; }
+  .files .col-status { width: 200px; } .files .col-actions { width: 190px; }
+}
+@media (max-width: 800px) {
+  .side-nav .tab .ico { display: none; }
+  .side-nav .tab { padding: 8px 6px; font-size: 0.85rem; }
+}
+@media (min-width: 801px) {
+  .files .col-date { width: 118px; } .files .col-size { width: 80px; }
+  .files .col-status { width: 186px; } .files .col-actions { width: 168px; }
+  .files th, .files td { padding-left: 10px; padding-right: 10px; }
+}
+@media (min-width: 801px) and (max-width: 1440px) { .files .col-size { display: none; } }
+@media (min-width: 1000px) { .files-page { grid-template-columns: minmax(0, 1fr) minmax(220px, 20%); } }
