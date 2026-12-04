@@ -649,3 +649,18 @@ button.danger:hover:not(:disabled) { filter: brightness(0.92); }
   .completeness .kl-list { grid-template-columns: 1fr; }
   .completeness .kl-head { flex-direction: column; gap: 2px; }
 }
+
+/* Hijau dan kuning versi pastel */
+.file-status { padding: 2px 10px; border-radius: 999px; }
+.file-status.status-ok { background: #e4f4e9; color: #3f7d57; }
+.file-status.status-warn { background: #fdf2d3; color: #8a6d1f; }
+.file-status .dot { opacity: 0.75; }
+.kl-found .kl-icon { color: #6bb388; }
+.kl-missing .kl-icon { color: #e0aa45; }
+.kl-missing .kl-state { color: #a07c2a; }
+.kl-pending .kl-icon { color: #b7a46a; }
+.badge-ok, .chip-ok { background: #e4f4e9; color: #3f7d57; }
+.badge-warn, .chip-missing { background: #fdf2d3; color: #8a6d1f; }
+.answer-missing, .notice-warn { background: #fdf5dc; color: #7d6420; }
+.count { background: #fdf2d3; color: #8a6d1f; }
+.tag-latest { background: #e4f4e9; color: #3f7d57; }
