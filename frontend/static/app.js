@@ -369,7 +369,7 @@
     const box = $("chat-history");
     const items = store.list.filter((c) => c.entries.length);
     box.hidden = items.length === 0;
-    box.innerHTML = `<p class="history-label">Riwayat</p><ul>${items.map((c) => `
+    box.innerHTML = `<ul>${items.map((c) => `
       <li><button type="button" class="history-item${c.id === store.current ? " active" : ""}"
         data-conversation="${F.escapeHtml(c.id)}" title="${F.escapeHtml(c.title)}">${F.escapeHtml(c.title)}</button></li>`).join("")}</ul>`;
   }

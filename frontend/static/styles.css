@@ -859,3 +859,7 @@ label, dialog label, .reviewer-field, .review-toolbar label { color: var(--text)
 .chat-history { overflow-x: hidden; min-width: 0; width: 100%; }
 .chat-history li { min-width: 0; }
 .history-item { max-width: 100%; }
+
+/* Riwayat tampil sebagai anak menu Chatbot: menjorok dengan garis vertikal */
+.chat-history { margin: 2px 0 4px 24px; padding-left: 10px; border-left: 1px solid var(--border); width: auto; }
+.history-item { padding: 6px 10px; font-size: 0.85rem; }
