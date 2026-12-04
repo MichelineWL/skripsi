@@ -243,7 +243,6 @@
   function clearChat() {
     $("chat-log").querySelectorAll(".msg").forEach((node) => node.remove());
     $("chat-empty").hidden = false;
-    $("chat-suggest").hidden = false;
   }
 
   // ---------- identitas peserta & riwayat chat ----------
@@ -439,7 +438,6 @@
 
   function addMessage(kind, html, scroll = true) {
     $("chat-empty").hidden = true;
-    $("chat-suggest").hidden = true;
     const node = document.createElement("div");
     node.className = `msg msg-${kind}`;
     node.innerHTML = html;
@@ -1914,7 +1912,7 @@
       showTab("ask");
       $("question-input").focus();
     });
-    $("chat-suggest").addEventListener("click", (event) => {
+    $("chat-empty").addEventListener("click", (event) => {
       const button = event.target.closest("[data-question]");
       if (!button) return;
       $("question-input").value = button.dataset.question;
