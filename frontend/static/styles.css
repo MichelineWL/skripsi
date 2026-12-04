@@ -618,3 +618,6 @@ button.danger:hover:not(:disabled) { filter: brightness(0.92); }
   margin: 0 auto 6px; padding: 0 4px; font-size: 0.85rem; color: var(--muted); }
 .ask-scope select { width: auto; padding: 4px 8px; font-size: 0.85rem; }
 .msg-scope { display: block; margin-top: 4px; font-size: 0.75rem; opacity: 0.8; }
+
+/* Ikon berkas: garis abu-abu, sama untuk semua jenis */
+.file-icon-line { flex: none; display: grid; place-items: center; width: 32px; height: 38px; color: #8a97a8; }
