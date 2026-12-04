@@ -664,3 +664,31 @@ button.danger:hover:not(:disabled) { filter: brightness(0.92); }
 .answer-missing, .notice-warn { background: #fdf5dc; color: #7d6420; }
 .count { background: #fdf2d3; color: #8a6d1f; }
 .tag-latest { background: #e4f4e9; color: #3f7d57; }
+
+/* =====================================================================
+   Label status bergaya admin dashboard (latar tipis, teks warna tegas,
+   sudut 4px) dan font Public Sans. Ditulis sendiri, tanpa file template.
+   ===================================================================== */
+:root {
+  font-family: "Public Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --lbl-success: #28c76f; --lbl-success-bg: rgb(40 199 111 / 0.16);
+  --lbl-warning: #ff9f43; --lbl-warning-bg: rgb(255 159 67 / 0.16);
+  --lbl-danger:  #ea5455; --lbl-danger-bg:  rgb(234 84 85 / 0.16);
+  --lbl-info:    #00bad1; --lbl-info-bg:    rgb(0 186 209 / 0.16);
+  --lbl-muted:   #808390; --lbl-muted-bg:   rgb(128 131 144 / 0.16);
+}
+.file-status, .badge, .chip, .count, .version-tag, .kl-state {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 4px; border: 0;
+  font-size: 0.8125rem; font-weight: 500; line-height: 1.3; white-space: nowrap;
+}
+.file-status .dot { display: none; }
+.file-status.status-ok, .badge-ok, .chip-ok, .tag-latest, .kl-found .kl-state { background: var(--lbl-success-bg); color: var(--lbl-success); }
+.file-status.status-warn, .badge-warn, .chip-missing, .kl-missing .kl-state, .count { background: var(--lbl-warning-bg); color: var(--lbl-warning); }
+.file-status.status-error, .badge-error { background: var(--lbl-danger-bg); color: var(--lbl-danger); }
+.file-status.status-info, .badge-info { background: var(--lbl-info-bg); color: var(--lbl-info); }
+.file-status.status-muted, .badge-muted, .tag-old, .kl-pending .kl-state { background: var(--lbl-muted-bg); color: var(--lbl-muted); }
+.count { padding: 1px 8px; min-width: 0; font-weight: 600; }
+.kl-state { font-size: 0.75rem; padding: 2px 8px; }
+.kl-found .kl-icon { color: var(--lbl-success); }
+.kl-missing .kl-icon { color: var(--lbl-warning); }
+.kl-missing .kl-label { font-weight: 600; }
