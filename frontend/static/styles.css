@@ -638,3 +638,14 @@ button.danger:hover:not(:disabled) { filter: brightness(0.92); }
 .kl-missing .kl-label { font-weight: 600; }
 .kl-pending .kl-icon { color: var(--muted); }
 .kl-note { margin: 8px 0 0; font-size: 0.78rem; color: var(--muted); }
+
+/* Halaman Dokumen: daftar berkas di kiri, kartu kelengkapan di kanan (± 1/4 lebar) */
+@media (min-width: 1000px) {
+  .files-page { max-width: 1320px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 22%);
+    column-gap: 24px; align-items: start; grid-auto-flow: row dense; }
+  .files-page > * { grid-column: 1; }
+  .files-page > .files-header { grid-column: 1 / -1; }
+  .files-page > .completeness { grid-column: 2; grid-row: 2 / span 20; position: sticky; top: 16px; margin-bottom: 0; }
+  .completeness .kl-list { grid-template-columns: 1fr; }
+  .completeness .kl-head { flex-direction: column; gap: 2px; }
+}
