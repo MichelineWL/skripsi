@@ -361,7 +361,7 @@
       }
       if (response.status === 404) {
         status($("identity-status"),
-          "Nama ini belum terdaftar di formulir UAT. Periksa ejaannya, atau isi formulir terlebih dahulu.", "warn");
+          "Nama masuk ini belum terdaftar. Periksa ejaannya, atau tanyakan nama masuk Anda kepada peneliti.", "warn");
         $("identity-guest").hidden = false;
         return;
       }
