@@ -249,34 +249,85 @@
   // Peserta mengetik nama panggilan yang sama dengan di formulir UAT; sistem
   // mencari kode pesertanya. Riwayat chat disimpan di perangkat ini per peserta.
 
-  const CHAT_LIMIT = 40;
+  const CHAT_LIMIT = 40;        // pesan per percakapan
+  const CONVERSATION_LIMIT = 30; // percakapan yang disimpan per peserta
 
+  // Riwayat disimpan per peserta di perangkat ini sebagai beberapa percakapan,
+  // seperti daftar riwayat di aplikasi chat: { current, list: [{id, title, updated, entries}] }.
   function chatKey() {
     const who = state.identity && (state.identity.code || state.identity.nickname);
-    return who ? `dca.chat.${who.toLowerCase()}` : null;
+    return who ? `dca.chats.${who.toLowerCase()}` : null;
   }
 
-  function saveChat() {
+  function newConversationId() {
+    return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  function loadStore() {
+    const key = chatKey();
+    let store = null;
+    try {
+      store = JSON.parse((key && localStorage.getItem(key)) || "null");
+    } catch (_) {
+      store = null;
+    }
+    if (!store || !Array.isArray(store.list)) {
+      store = { current: null, list: [] };
+      // Riwayat lama (satu percakapan) dipindahkan menjadi percakapan pertama.
+      const who = state.identity && (state.identity.code || state.identity.nickname);
+      try {
+        const old = JSON.parse((who && localStorage.getItem(`dca.chat.${who.toLowerCase()}`)) || "[]");
+        if (Array.isArray(old) && old.length) {
+          const id = newConversationId();
+          store.list.push({ id, title: titleOf(old), updated: Date.now(), entries: old });
+          store.current = id;
+        }
+      } catch (_) { /* abaikan */ }
+    }
+    return store;
+  }
+
+  function writeStore(store) {
     const key = chatKey();
     if (!key) return;
+    store.list = store.list
+      .filter((c) => c.entries.length || c.id === store.current)
+      .sort((x, y) => y.updated - x.updated)
+      .slice(0, CONVERSATION_LIMIT);
     try {
-      localStorage.setItem(key, JSON.stringify(state.chat.slice(-CHAT_LIMIT)));
+      localStorage.setItem(key, JSON.stringify(store));
     } catch (_) {
       /* penyimpanan penuh: riwayat tidak disimpan */
     }
   }
 
-  function restoreChat() {
+  function titleOf(entries) {
+    const first = entries.find((e) => e.kind === "user");
+    const text = first ? first.text.replace(/\s+/g, " ").trim() : "Percakapan baru";
+    return text.length > 48 ? `${text.slice(0, 47)}…` : text;
+  }
+
+  function saveChat() {
+    if (!chatKey()) return;
+    const store = loadStore();
+    if (!store.current) store.current = state.conversationId || newConversationId();
+    let convo = store.list.find((c) => c.id === store.current);
+    if (!convo) {
+      convo = { id: store.current, title: "", updated: Date.now(), entries: [] };
+      store.list.push(convo);
+    }
+    convo.entries = state.chat.slice(-CHAT_LIMIT);
+    convo.title = titleOf(convo.entries);
+    if (convo.entries.length) convo.updated = Date.now();
+    state.conversationId = store.current;
+    writeStore(store);
+    renderHistory(store);
+  }
+
+  function showConversation(entries) {
     clearChat();
     state.chat = [];
-    const key = chatKey();
-    let saved = [];
-    try {
-      saved = JSON.parse((key && localStorage.getItem(key)) || "[]");
-    } catch (_) {
-      saved = [];
-    }
-    saved.forEach((entry) => {
+    entries.forEach((entry) => {
       if (entry.kind === "user") addMessage("user", userHtml(entry.text, entry.folder), false);
       else if (entry.kind === "bot" && entry.data) addMessage("bot", renderAnswer(entry.data), false);
       else return;
@@ -284,10 +335,43 @@
     });
   }
 
+  function restoreChat() {
+    const store = loadStore();
+    const convo = store.list.find((c) => c.id === store.current);
+    state.conversationId = store.current;
+    showConversation(convo ? convo.entries : []);
+    renderHistory(store);
+  }
+
+  function openConversation(id) {
+    const store = loadStore();
+    const convo = store.list.find((c) => c.id === id);
+    if (!convo) return;
+    store.current = id;
+    state.conversationId = id;
+    writeStore(store);
+    showConversation(convo.entries);
+    renderHistory(store);
+    showTab("ask");
+  }
+
   function startNewChat() {
+    const store = loadStore();
+    store.current = newConversationId();
+    state.conversationId = store.current;
+    writeStore(store);
     clearChat();
     state.chat = [];
-    saveChat();
+    renderHistory(store);
+  }
+
+  function renderHistory(store = loadStore()) {
+    const box = $("chat-history");
+    const items = store.list.filter((c) => c.entries.length);
+    box.hidden = items.length === 0;
+    box.innerHTML = `<p class="history-label">Riwayat</p><ul>${items.map((c) => `
+      <li><button type="button" class="history-item${c.id === store.current ? " active" : ""}"
+        data-conversation="${F.escapeHtml(c.id)}" title="${F.escapeHtml(c.title)}">${F.escapeHtml(c.title)}</button></li>`).join("")}</ul>`;
   }
 
   function userHtml(text, folderName) {
@@ -1929,6 +2013,10 @@
     $("identity-change").addEventListener("click", askIdentity);
     $("identity-dialog").addEventListener("cancel", (event) => {
       if (!state.identity) event.preventDefault();
+    });
+    $("chat-history").addEventListener("click", (event) => {
+      const item = event.target.closest("[data-conversation]");
+      if (item) openConversation(item.dataset.conversation);
     });
     $("new-chat").addEventListener("click", () => {
       startNewChat();
